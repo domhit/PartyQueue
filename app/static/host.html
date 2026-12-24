@@ -5,8 +5,8 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>PartyQueue Host</title>
-<link href="/static/style.css?v=5.0.0-dev.1" rel="stylesheet"/>
-</head>
+<link href="/static/style.css?v=5.0.0-dev.2" rel="stylesheet"/>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"/></head>
 <body>
 <main class="wrap">
 <h1>🎛️ PartyQueue V…</h1>
@@ -45,12 +45,11 @@
 <input accept=".txt,text/plain" aria-label="Netscape-Cookies auswählen" id="msCookieFile" type="file"/>
 <button id="msCookieUpload" type="button">Cookies hochladen</button></div>
 <p class="muted">Cookies werden nur bei Alters-/Anmeldefehlern verwendet. Die Datei bleibt auf CT108.</p></div><div class="ms-table-wrap"><table class="ms-table"><thead><tr><th>Titel / ID</th><th>Status</th><th>Vorbereitet</th><th>Dauer</th><th>Segmente</th><th>Fehler</th></tr></thead><tbody id="msRows"></tbody></table></div></section>
-<div class="tab-page" data-tab-page="debug" role="tabpanel"><section class="card debug-card"><div class="editor-head"><div><h2>Playback-Diagnose</h2><span class="tag" id="debugStatus">lädt …</span></div><div class="actions"><select id="debugTv"><option value="">Alle TVs</option></select><label><input checked="" id="debugAuto" type="checkbox"> Live</input></label><label><input id="debugFull" type="checkbox"> Voll</input></label><button class="secondary" id="debugRefresh">Aktualisieren</button><button class="secondary" id="debugCopy">JSON kopieren</button><button class="danger" id="debugClear">Leeren</button></div></div><div class="debug-devices" id="debugDevices"></div><h3>MediaServer Queue</h3><p class="muted">Zeigt die letzten 500 Playback-Ereignisse im Arbeitsspeicher. Die gleichen Ereignisse erscheinen mit <code>[PLAYBACK_DEBUG]</code> in den Docker-Logs.</p><div class="debug-table-wrap"><table class="debug-table"><thead><tr><th>Zeit</th><th>TV</th><th>Ereignis</th><th>Details</th></tr></thead><tbody id="debugEvents"></tbody></table></div></section></div>
+<div class="tab-page" data-tab-page="debug" role="tabpanel"><section class="card debug-card"><div class="editor-head"><div><h2>Playback-Diagnose</h2><span class="tag" id="debugStatus">lädt …</span></div><div class="actions"><label><input checked="" id="debugAuto" type="checkbox"/> Live</label><label><input id="debugFull" type="checkbox"/> Voll</label><button class="secondary" id="debugRefresh">Aktualisieren</button><button class="secondary" id="debugCopy">JSON kopieren</button><button class="danger" id="debugClear">Leeren</button></div></div><p class="muted">Zeigt die letzten 500 Playback-Ereignisse im Arbeitsspeicher. Die gleichen Ereignisse erscheinen mit <code>[PLAYBACK_DEBUG]</code> in den Docker-Logs.</p><div class="debug-table-wrap"><table class="debug-table"><thead><tr><th>Zeit</th><th>Backend</th><th>Ereignis</th><th>Details</th></tr></thead><tbody id="debugEvents"></tbody></table></div></section></div>
 </div>
 </main>
-
 <div id="toast"></div>
 <dialog aria-labelledby="createPartyTitle" id="createPartyDialog"><form class="card" id="createPartyForm" method="dialog"><h2 id="createPartyTitle">Neue Party erstellen</h2><label>Partyname <input autocomplete="off" id="createPartyName" maxlength="100" required=""/></label><label>Grundplaylist <select id="createPartyPlaylist" required=""></select></label><p class="muted">Die Queue wird erst nach dem Start mit dieser Playlist befuellt. Eine laufende Party wird vorher beendet und der MediaServer geleert.</p><div class="actions"><button class="secondary" id="createPartyCancel" type="button">Abbrechen</button><button id="createPartyConfirm" type="submit">Party starten</button></div></form></dialog>
-<script src="/static/host.js?v=5.0.0-dev.1"></script>
+<script src="/static/host.js?v=5.0.0-dev.2"></script>
 </body>
 </html>
