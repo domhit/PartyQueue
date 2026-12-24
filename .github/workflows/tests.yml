@@ -23,7 +23,7 @@ jobs:
         run: |
           node --check app/static/host.js
           node --check app/static/guest.js
-          node --check userscript/partyqueue.user.js
+          
       - name: Regression tests
         env:
           DATA_DIR: ${{ runner.temp }}/partyqueue-test-data
@@ -31,4 +31,4 @@ jobs:
           PYTHONPATH: .
         run: pytest -q
       - name: Docker build smoke test
-        run: docker build -t smarttube-partyqueue:test .
+        run: docker build -t partyqueue:test .
