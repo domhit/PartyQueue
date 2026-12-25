@@ -166,6 +166,8 @@ def pqms_enabled(tv):
  return bool(pqms_url() and pqms_token() and tv=='pqms')
 
 async def pqms_flush():
+ global next_commit
+ next_commit=None
  if not pqms_enabled('pqms'):return
  try:
   result=await pqms_request('/api/flush',{},timeout=40.0)
@@ -190,8 +192,29 @@ async def pqms_play(x):
  await pqms_request('/api/play',{'id':vid})
 
 pqms_snapshot={}
+next_commit=None
 pqms_missing_since={}
 pqms_recovery_cooldown={}
+async def pqms_commit_if_due(status, p, row):
+ global next_commit
+ if not row or not status.get('current')==row['video_id']:
+  return
+ duration=float(status.get('play_duration_seconds') or 0)
+ position=float(status.get('play_position_seconds') or 0)
+ if not duration or not 0 < duration-position <= 10:
+  return
+ if next_commit and next_commit.get('current')==row['video_id'] and next_commit.get('party_id')==p['id']:
+  return
+ candidates=ensure_queue_candidates('pqms',20)
+ states=status.get('items',{})
+ selected=next((r for r in candidates if states.get(r['video_id'],{}).get('state')=='READY_FULL'),None)
+ if not selected:return
+ try:
+  await pqms_request('/api/next/commit',{'current':row['video_id'],'next':selected['video_id']})
+  next_commit={'party_id':p['id'],'current':row['video_id'],'queue_id':selected['id'],'next':selected['video_id']}
+  debug_event('PQMS_NEXT_COMMITTED','pqms',current=row['video_id'],next=selected['video_id'],queue_id=selected['id'],remaining=round(duration-position,2))
+ except Exception as exc:debug_event('PQMS_NEXT_COMMIT_FAILED','pqms',error=repr(exc))
+
 async def pqms_monitor():
  import httpx
  while True:
@@ -283,6 +306,7 @@ async def nxt(tv):
    return False
   await cast();return True
 async def done(tv,st='played',reason='unspecified'):
+ global next_commit
  if pqms_enabled(tv) and reason!='pqms_monitor' and reason!='host_button_pqms':
   debug_event('PQMS_IGNORED_EXTERNAL_DONE',tv,reason=reason);return
  p=party();tv=tvok(tv,p)
@@ -292,6 +316,15 @@ async def done(tv,st='played',reason='unspecified'):
  debug_event('DONE',tv,reason=reason,result_status=st,updated=n,queue_id=current['id'] if current else None,video_id=current['video_id'] if current else None,title=current['title'] if current else None,duration=current['duration_seconds'] if current else None)
  if n:
   arm_start_guard(tv,'done_'+reason)
+  committed=next_commit if next_commit and current and next_commit['current']==current['video_id'] and next_commit['party_id']==p['id'] else None
+  next_commit=None
+  if committed and st=='played' and (pqms_snapshot.get('current')==committed['next'] or pqms_snapshot.get('selected')==committed['next'] or pqms_snapshot.get('items',{}).get(committed['next'],{}).get('state')=='READY_FULL'):
+   # MediaServer has already been authorized to switch; do not issue /api/play again.
+   with conn() as c:
+    updated=c.execute("UPDATE queue SET status='playing',started_at=CURRENT_TIMESTAMP WHERE id=? AND party_id=? AND status='queued'",(committed['queue_id'],p['id'])).rowcount
+   if updated:
+    debug_event('PQMS_NEXT_ACTIVATED',tv,video_id=committed['next'])
+    await cast();return
   await cast();await nxt(tv)
 async def metadata(v=None,u=None):
  v=v or video_id(u or'');a=await details([v]) if v else[]
@@ -312,7 +345,7 @@ async def prefetch_loop():
   except asyncio.CancelledError:raise
   except Exception as exc:log.warning('Prefetch: %s',exc)
   await asyncio.sleep(max(1,settings.queue_prefetch_interval))
-app=FastAPI(version='5.0.0-dev.2',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
+app=FastAPI(version='5.0.0-dev.3',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
 BANNERS.mkdir(parents=True,exist_ok=True);app.mount("/banners",StaticFiles(directory=BANNERS),name="banners");app.mount('/static',StaticFiles(directory=B/'static'),name='static')
 @app.get('/')
 async def g():return FileResponse(B/'static/guest.html')
@@ -321,7 +354,7 @@ async def h():return FileResponse(B/'static/host.html')
 @app.get('/favicon.ico')
 async def favicon():return FileResponse(B/'static/favicon.svg',media_type='image/svg+xml')
 @app.get('/api/health')
-async def health():return {'ok':True,'version':'5.0.0-dev.2'}
+async def health():return {'ok':True,'version':'5.0.0-dev.3'}
 
 
 
@@ -461,11 +494,13 @@ async def admin_settings_patch(b:RuntimeSettingsPatch,x_admin_password:str=Heade
 async def start(b:Tv,x_admin_password:str=Header(default='')):au(x_admin_password);return {'started':await nxt(b.target_tv)}
 @app.post('/api/admin/skip')
 async def skip(b:Tv,x_admin_password:str=Header(default='')):
+ global next_commit
  au(x_admin_password);p=party()
  if not p:raise HTTPException(409,'Es läuft keine Party')
  lead=tvok(b.target_tv,p)
  debug_event('MANUAL_SKIP_BUTTON',lead,backend='mediaserver')
  if pqms_enabled(lead):
+  next_commit=None
   with conn() as c:
    row=c.execute("SELECT video_id FROM queue WHERE party_id=? AND target_tv=? AND status='playing'",(p['id'],lead)).fetchone()
   if not row:return {'ok':False,'reason':'nothing_playing'}
@@ -512,6 +547,7 @@ async def queue_next(qid:int,x_admin_password:str=Header(default='')):
  await cast();asyncio.create_task(prefetch_party_queue());return {'ok':True}
 @app.delete('/api/admin/queue/{qid}')
 async def queue_delete(qid:int,x_admin_password:str=Header(default='')):
+ if next_commit and next_commit['queue_id']==qid:raise HTTPException(409,'Titel bereits als Nächstes festgelegt')
  au(x_admin_password);p=party()
  with conn() as c:
   n=c.execute("DELETE FROM queue WHERE id=? AND party_id=? AND status='queued'",(qid,p['id'])).rowcount
@@ -636,7 +672,7 @@ async def playback_debug(limit:int=200,tv:Optional[str]=None,full:bool=False,x_a
  au(x_admin_password);limit=max(1,min(limit,500));events=list(diag)
  if tv:events=[x for x in events if x.get('tv')==tv]
  if not full:events=[x for x in events if x.get('kind') not in {'PROGRESS','QUEUE_WINDOW_READY','SYNC_FOLLOWER_PROGRESS'}]
- return {'version':'5.0.0-dev.2','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
+ return {'version':'5.0.0-dev.3','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
 
 @app.delete('/api/admin/playback-debug')
 async def playback_debug_clear(x_admin_password:str=Header(default='')):

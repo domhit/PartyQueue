@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.0.0-dev.3 (development)
+
+- Ten-second host-selected next-track commit for READY_FULL successors.
+- Late votes and reordering affect later tracks; fallback unchanged.
+
 ## 5.0.0-dev.2 (2026-12-24)
 - Gästeoberfläche: entfernte Geräteauswahl aus JavaScript entfernt; WebSocket-Initialisierung wieder erreichbar.
 - Debug: Dropdown und doppelte Abspieleranzeige entfernt.
