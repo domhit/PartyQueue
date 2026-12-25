@@ -1,3 +1,11 @@
+## 5.0.0-dev.9 (2026-12-26)
+
+- Private per-skin logo/search/wishes/vote/hype icon uploads (PNG/WebP).
+- Unified custom font on inputs/buttons/text for Fallout, DOOM and Cyberpunk.
+- Squared Pip-Boy buttons and cover frames; angular Cyberpunk inputs and status.
+- Original GTA VI-inspired Neon Coast theme without licensed game imagery or logos.
+- Playback and MediaServer unchanged.
+
 ## 5.0.0-dev.8 (2026-12-25)
 
 - Central host-controlled designs for all guests, synchronized through WebSocket state.

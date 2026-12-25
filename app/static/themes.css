@@ -73,3 +73,34 @@
 :root[data-pq-theme="fallout"][data-crt="on"] .guest-app:before{content:'';pointer-events:none;position:fixed;inset:0;z-index:60;border-radius:8% / 5%;box-shadow:inset 0 0 45px 12px #0008}
 :root[data-pq-theme="fallout"][data-scanlines="on"] body:after{content:'';position:fixed;inset:0;pointer-events:none;z-index:61;background:repeating-linear-gradient(to bottom,transparent 0,transparent 3px,rgba(0,0,0,var(--scanline-opacity,.12)) 4px);border-radius:6% / 4%}
 @media(prefers-reduced-motion:reduce){:root[data-pq-theme="fallout"] body:after{animation:none}}
+
+/* dev.9: unified typography, corners, and privately uploaded icon slots. */
+:root[data-pq-theme="fallout"] button,:root[data-pq-theme="fallout"] input,:root[data-pq-theme="fallout"] select,:root[data-pq-theme="fallout"] textarea{font-family:var(--theme-font,'Lucida Console',Consolas,monospace)!important;border-radius:0!important}
+:root[data-pq-theme="fallout"] button:not(.danger):not(.secondary){background:transparent;color:#a4ff76;border:2px solid #a4ff76;box-shadow:inset 0 0 7px #5cba5a33}
+:root[data-pq-theme="fallout"] button:not(.danger):not(.secondary):hover,:root[data-pq-theme="fallout"] button:not(.danger):not(.secondary):focus-visible{background:#a4ff76;color:#07140a}
+:root[data-pq-theme="fallout"] input,:root[data-pq-theme="fallout"] select{border:2px solid #79c76a;background:#07140a}
+:root[data-pq-theme="fallout"] img{border:2px solid #5a9e53;border-radius:0!important}
+:root[data-pq-theme="doom"] body,:root[data-pq-theme="doom"] button,:root[data-pq-theme="doom"] input,:root[data-pq-theme="doom"] select,:root[data-pq-theme="doom"] textarea,:root[data-pq-theme="doom"] h1,:root[data-pq-theme="doom"] h2,:root[data-pq-theme="doom"] h3{font-family:var(--theme-font,Impact,'Arial Black',sans-serif)!important}
+:root[data-pq-theme="cyberpunk"] body,:root[data-pq-theme="cyberpunk"] button,:root[data-pq-theme="cyberpunk"] input,:root[data-pq-theme="cyberpunk"] select,:root[data-pq-theme="cyberpunk"] textarea,:root[data-pq-theme="cyberpunk"] h1,:root[data-pq-theme="cyberpunk"] h2,:root[data-pq-theme="cyberpunk"] h3{font-family:var(--theme-font,Impact,system-ui,sans-serif)!important}
+:root[data-pq-theme="cyberpunk"] input,:root[data-pq-theme="cyberpunk"] select,:root[data-pq-theme="cyberpunk"] .search-status{border:2px solid #00f0ff;border-radius:0;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));background:#12191b;color:#fcee0a;padding:10px}
+:root[data-pq-theme="vicecity"]{color-scheme:dark;--pq-accent:#ffbd6c;--pq-bg:#17152e;--pq-card:#222040;--pq-border:#f17da8;--pq-text:#fff0dd;--pq-muted:#d7c2d6}
+:root[data-pq-theme="vicecity"] body{background:linear-gradient(165deg,#351b5a,#1c1835 45%,#0c2841);color:#fff0dd}
+:root[data-pq-theme="vicecity"] .guest-body{background:linear-gradient(155deg,#401b5a,#1a2243 52%,#113f52)}
+:root[data-pq-theme="vicecity"] .guest-hero{background:radial-gradient(ellipse at 75% 30%,#ffb87899,transparent 34%),linear-gradient(125deg,#55245c,#f27d98 55%,#244c72)!important;border-bottom:5px solid #ffd28c;min-height:290px}
+:root[data-pq-theme="vicecity"] .guest-hero h1{font-family:var(--theme-font,Georgia,serif);font-style:italic;font-size:clamp(2.5rem,8vw,5rem);color:#fff5d6;text-shadow:3px 4px #70325c}
+:root[data-pq-theme="vicecity"] .card{background:#222040e8;border:1px solid #f17da8;border-radius:14px;box-shadow:0 8px 25px #0005}
+:root[data-pq-theme="vicecity"] button:not(.danger):not(.secondary){background:linear-gradient(110deg,#ffb26d,#f17da8);color:#291532;font-weight:800;border-radius:9px}
+:root[data-pq-theme="vicecity"] input,:root[data-pq-theme="vicecity"] select{background:#191c3a;color:#fff0dd;border:1px solid #f17da8;border-radius:8px}
+:root[data-pq-theme="vicecity"] .progress>div{background:linear-gradient(90deg,#ffb26d,#ff76af)}
+:root[data-pq-theme="vicecity"] .host-tab.active{background:#f17da8;color:#221733}
+:root[data-pq-theme="vicecity"] .guest-card{border-left:4px solid #ffbd6c}
+/* Uploaded icon images replace decorative emoji only in theme-specific slots. */
+:root[data-icon-logo="on"] .party-badge:before{content:'';display:inline-block;width:1.4em;height:1.4em;vertical-align:middle;background:var(--icon-logo) center/contain no-repeat;margin-right:.4em}
+:root[data-icon-search="on"] #search:before{content:'';display:inline-block;width:1.4em;height:1.4em;background:var(--icon-search) center/contain no-repeat;vertical-align:middle;margin-right:.3em}
+:root[data-icon-vote="on"] [data-vote]:before{content:'';display:inline-block;width:1.3em;height:1.3em;background:var(--icon-vote) center/contain no-repeat;vertical-align:middle;margin-right:.3em}
+:root[data-icon-hype="on"] [data-hype]:before{content:'';display:inline-block;width:1.3em;height:1.3em;background:var(--icon-hype) center/contain no-repeat;vertical-align:middle;margin-right:.3em}
+:root[data-icon-wishes="on"] .guest-card:has(.guest-queue) h2:before{content:'';display:inline-block;width:1.4em;height:1.4em;background:var(--icon-wishes) center/contain no-repeat;vertical-align:middle}
+
+:root[data-pq-theme="fallout"] .guest-body *,:root[data-pq-theme="doom"] .guest-body *,:root[data-pq-theme="cyberpunk"] .guest-body *{font-family:var(--theme-font,inherit)}
+:root[data-pq-theme="fallout"] .guest-hero img,:root[data-pq-theme="doom"] .guest-hero img,:root[data-pq-theme="cyberpunk"] .guest-hero img{border-radius:0}
+:root[data-icon-logo="on"] .party-badge{display:inline-flex;align-items:center}
