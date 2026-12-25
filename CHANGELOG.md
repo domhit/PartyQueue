@@ -1,3 +1,9 @@
+## 5.0.0-dev.4 (2026-12-25)
+
+- Fix: call the existing next-track commit helper from the active MediaServer monitor branch.
+- One-time diagnostics for 10-second window and missing READY_FULL candidates.
+- Keep MediaServer 0.4.9 and HLS pipeline unchanged.
+
 # Changelog
 
 ## 5.0.0-dev.3 (development)
