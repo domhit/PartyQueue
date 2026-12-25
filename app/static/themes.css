@@ -25,3 +25,33 @@
 .pq-theme-picker label{color:inherit;font-weight:700}
 .pq-theme-picker select{width:auto;min-height:38px;padding:7px 12px;font-size:14px}
 @media(prefers-reduced-motion:reduce){:root[data-pq-theme] *{animation:none!important;transition:none!important}}
+
+/* Version 2: illustrated music-console hero, ornamental panels and neon theme. */
+:root[data-pq-theme="cyberpunk"]{color-scheme:dark;--pq-accent:#27f7fa;--pq-bg:#0c0920;--pq-card:#1a1032;--pq-border:#a843e5;--pq-text:#fff0ff;--pq-muted:#c9a5de}
+:root[data-pq-theme="cyberpunk"] body{background:radial-gradient(ellipse at top,#36104b,#0c0920 62%);color:var(--pq-text)}
+:root[data-pq-theme="cyberpunk"] .card,:root[data-pq-theme="cyberpunk"] .modal-card{background:linear-gradient(145deg,#261139,#110e2c);border:1px solid #a843e5;box-shadow:0 5px 25px #f000a022}
+:root[data-pq-theme="cyberpunk"] input,:root[data-pq-theme="cyberpunk"] select{background:#140d27;color:white;border-color:#b04ee7}
+:root[data-pq-theme="cyberpunk"] button:not(.danger):not(.secondary){background:linear-gradient(105deg,#22f1fa,#fa3db6);color:#0c0920;font-weight:900}
+:root[data-pq-theme="cyberpunk"] .muted{color:var(--pq-muted)}
+:root[data-pq-theme="cyberpunk"] .progress{background:#110e2c;border:1px solid #e84ecf}
+:root[data-pq-theme="cyberpunk"] .progress>div{background:linear-gradient(90deg,#22f1fa,#fa3db6)}
+:root[data-pq-theme="cyberpunk"] .guest-body{background:radial-gradient(circle at top,#3b124a,#0c0920 48%)}
+:root[data-pq-theme="cyberpunk"] .host-tab.active{background:#25e9f4;color:#0c0920}
+:root[data-pq-theme="cyberpunk"] .queue-item{border-color:#6c388d}
+:root[data-pq-theme="cyberpunk"] h1,:root[data-pq-theme="cyberpunk"] h2{letter-spacing:.06em;text-shadow:2px 2px #fa3db688}
+:root[data-pq-theme="cyberpunk"] .guest-card{border-radius:16px;border-left:4px solid #25e9f4}
+:root[data-pq-theme="fallout"] .guest-hero{background-image:linear-gradient(90deg,#06140be8,#06140b65),url('/static/theme-assets/pipboy.webp')!important}
+:root[data-pq-theme="doom"] .guest-hero{background-image:linear-gradient(90deg,#160805de,#16080555),url('/static/theme-assets/inferno.webp')!important}
+:root[data-pq-theme="cyberpunk"] .guest-hero{background-image:linear-gradient(90deg,#110523db,#11052344),url('/static/theme-assets/cyberpunk.webp')!important;border-bottom:4px solid #22f1fa}
+:root[data-pq-theme="fallout"] .guest-hero,:root[data-pq-theme="doom"] .guest-hero,:root[data-pq-theme="cyberpunk"] .guest-hero{min-height:290px;background-size:cover!important;background-position:center!important;position:relative}
+:root[data-pq-theme="fallout"] .guest-hero:after{content:'● SIGNAL ONLINE  /  RADIO ACTIVE';position:absolute;right:15px;top:12px;padding:5px 9px;background:#081d0bd9;border:1px solid #b2fa8d;color:#b2fa8d;font:700 11px Consolas,monospace;letter-spacing:.08em}
+:root[data-pq-theme="doom"] .guest-hero:after{content:'// ARENA JUKEBOX //';position:absolute;right:14px;top:14px;background:#1d0c08dd;border:1px solid #ef6b3d;padding:6px 10px;color:#ffc098;font:800 12px Impact,sans-serif;letter-spacing:.1em}
+:root[data-pq-theme="cyberpunk"] .guest-hero:after{content:'♪ NIGHT CITY RADIO  //  LIVE';position:absolute;right:12px;top:12px;padding:6px 10px;background:#170d33d9;border:1px solid #20f0f4;color:#20f0f4;font:800 11px system-ui;letter-spacing:.08em}
+:root[data-pq-theme="fallout"] .guest-hero h1,:root[data-pq-theme="doom"] .guest-hero h1,:root[data-pq-theme="cyberpunk"] .guest-hero h1{font-size:clamp(2.3rem,8vw,4.6rem);line-height:1.04;text-shadow:0 3px 12px #000,0 0 25px #000}
+:root[data-pq-theme="fallout"] .party-badge,:root[data-pq-theme="doom"] .party-badge,:root[data-pq-theme="cyberpunk"] .party-badge{border:1px solid currentColor;background:#0009;backdrop-filter:blur(4px);border-radius:4px}
+:root[data-pq-theme="fallout"] .card h2:before{content:'▣ ';color:#a4ff76}
+:root[data-pq-theme="doom"] .card h2:before{content:'▰ ';color:#ff6539}
+:root[data-pq-theme="cyberpunk"] .card h2:before{content:'◆ ';color:#22f1fa}
+:root[data-pq-theme="fallout"] .guest-card,:root[data-pq-theme="doom"] .guest-card,:root[data-pq-theme="cyberpunk"] .guest-card{position:relative;overflow:hidden}
+:root[data-pq-theme="fallout"] .guest-card:after,:root[data-pq-theme="doom"] .guest-card:after,:root[data-pq-theme="cyberpunk"] .guest-card:after{content:'';position:absolute;right:0;top:0;width:34px;height:3px;background:var(--pq-accent)}
+@media(max-width:520px){:root[data-pq-theme] .guest-hero{min-height:240px}:root[data-pq-theme] .guest-hero:after{font-size:9px;top:6px;right:6px}}

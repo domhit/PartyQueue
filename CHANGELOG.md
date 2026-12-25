@@ -1,3 +1,10 @@
+## 5.0.0-dev.7 (2026-12-25)
+
+- Rich illustrated Pip-Boy, Inferno and Cyberpunk hero treatments and decorative panels.
+- Default theme now Pip-Boy on new browsers; Classic remains available.
+- Party hat removed from guest branding. Browser-local theme selection retained.
+- Theme artwork generated with Microsoft Copilot.
+
 ## 5.0.0-dev.6 (2026-12-25)
 
 - Optional Wasteland/Pip-Boy and Inferno/DOOM inspired skins for guest and host pages.

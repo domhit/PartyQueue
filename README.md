@@ -1,4 +1,4 @@
-# PartyQueue 5.0.0-dev.6
+# PartyQueue 5.0.0-dev.7
 
 Standalone-Musikvideo-Jukebox mit FastAPI, SQLite und PartyQueue MediaServer 0.4.9.
 
@@ -17,3 +17,7 @@ Partys, Playlists, YouTube-Suche, Wünsche, Voting, Prioritäten, Skip, automati
 `base` bleibt unverändert; Entwicklung auf `develop`; `main` erst nach Hardwarefreigabe. Tests: `python -m compileall -q app`, `node --check app/static/host.js`, `node --check app/static/guest.js`, `pytest -q`.
 
 **Status:** Entwicklungsstand, nicht hardwaregetestet.
+
+
+### Theme visuals
+Visual in this file was generated with Microsoft Copilot. The three theme backgrounds are original AI-generated assets in `app/static/theme-assets/`.
