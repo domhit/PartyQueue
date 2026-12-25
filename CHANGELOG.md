@@ -1,3 +1,8 @@
+## 5.0.0-dev.6 (2026-12-25)
+
+- Optional Wasteland/Pip-Boy and Inferno/DOOM inspired skins for guest and host pages.
+- Browser-local theme selection; Classic default, no backend or HLS changes.
+
 ## 5.0.0-dev.5 (2026-12-25)
 
 - Reconcile precommitted next title against MediaServer current, atomically advancing PartyQueue queue state.
