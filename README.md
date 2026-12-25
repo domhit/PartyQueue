@@ -1,4 +1,4 @@
-# PartyQueue 5.0.0-dev.4
+# PartyQueue 5.0.0-dev.5
 
 Standalone-Musikvideo-Jukebox mit FastAPI, SQLite und PartyQueue MediaServer 0.4.9.
 

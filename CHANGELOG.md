@@ -1,3 +1,10 @@
+## 5.0.0-dev.5 (2026-12-25)
+
+- Reconcile precommitted next title against MediaServer current, atomically advancing PartyQueue queue state.
+- Avoid a duplicate play request while the server completes an authorized transition.
+- Use actual prepared MediaServer duration for progress UI and recover its current queued title during transition.
+- MediaServer 0.4.9 unchanged.
+
 ## 5.0.0-dev.4 (2026-12-25)
 
 - Fix: call the existing next-track commit helper from the active MediaServer monitor branch.

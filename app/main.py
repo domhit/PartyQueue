@@ -76,6 +76,14 @@ async def state():
   if not p:return {'party':None,'devices':[],'all_devices':devices(),'playlists':pls,'queue':[],'current':{},'history':[],'playback':{},'quota':quota()}
   q=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status='queued' ORDER BY CASE WHEN source='base' THEN 1 ELSE 0 END,admin_priority DESC,CASE WHEN ?=1 THEN votes END DESC,position,id",(p['id'],p['upvote_sort']))];cu=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status='playing'",(p['id'],))];hi=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status IN ('played','skipped') ORDER BY finished_at DESC LIMIT 100",(p['id'],))]
  cm={x['target_tv']:x for x in cu};now=time.monotonic();play={}
+ media_current=pqms_snapshot.get('current')
+ if media_current and (not cm.get('pqms') or cm['pqms']['video_id']!=media_current):
+  matching=next((x for x in q if x['video_id']==media_current and x['target_tv']=='pqms'),None)
+  if matching:cm['pqms']=matching
+ if cm.get('pqms') and pqms_snapshot.get('current')==cm['pqms']['video_id']:
+  actual=float(pqms_snapshot.get('play_duration_seconds') or 0)
+  if actual:cm['pqms']={**cm['pqms'],'duration_seconds':actual}
+
   # MediaServer status is polled separately; state() stays fast and never blocks on HTTP.
  for tv,x in pb.items():
   pos=x['media_position']+(max(0,now-x['received']) if x['state']=='playing' else 0);du=float(x.get('duration') or cm.get(tv,{}).get('duration_seconds') or 0);play[tv]={**x,'media_position':min(pos,du) if du else pos}
@@ -229,6 +237,29 @@ async def pqms_commit_if_due(status, p, row):
  except Exception as exc:
   debug_event('PQMS_NEXT_COMMIT_FAILED','pqms',current=row['video_id'],next=selected['video_id'],error=repr(exc))
 
+async def pqms_reconcile_current(status, p):
+ """Reconcile an authorized automatic transition using actual server current ID."""
+ global next_commit
+ current=status.get('current')
+ if not current or party_transitioning:return False
+ with conn() as c:
+  existing=c.execute("SELECT id,video_id FROM queue WHERE party_id=? AND target_tv='pqms' AND status='playing' ORDER BY id LIMIT 1",(p['id'],)).fetchone()
+  if existing and existing['video_id']==current:return False
+  successor=c.execute("SELECT id,video_id FROM queue WHERE party_id=? AND target_tv='pqms' AND status='queued' AND video_id=? ORDER BY id LIMIT 1",(p['id'],current)).fetchone()
+  if not successor:return False
+  # A server-selected transition must have been authorized by this party.
+  if not next_commit or next_commit['party_id']!=p['id'] or next_commit['next']!=current or next_commit['queue_id']!=successor['id']:
+   return False
+  if existing and existing['video_id']!=next_commit['current']:return False
+  if existing:
+   c.execute("UPDATE queue SET status='played',finished_at=CURRENT_TIMESTAMP WHERE id=? AND status='playing'",(existing['id'],))
+  updated=c.execute("UPDATE queue SET status='playing',started_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'",(successor['id'],)).rowcount
+ if not updated:return False
+ next_commit=None
+ debug_event('PQMS_NEXT_ACTIVATED','pqms',video_id=current,queue_id=successor['id'],reconciled=True)
+ await cast()
+ return True
+
 async def pqms_monitor():
  import httpx
  while True:
@@ -242,6 +273,7 @@ async def pqms_monitor():
     await cast()
     p=party()
     if p:
+     await pqms_reconcile_current(state,p)
      with conn() as c:
       row=c.execute("SELECT id,video_id,started_at FROM queue WHERE party_id=? AND target_tv=? AND status='playing'",(p['id'],PQMS_TARGET_TV)).fetchone()
      blocked=[vid for vid,item in state.get('items',{}).items() if item.get('state') in ('UNAVAILABLE','AUTH_REQUIRED')]
@@ -260,7 +292,7 @@ async def pqms_monitor():
        await done(PQMS_TARGET_TV,'played' if item_state=='PLAYED' else 'skipped' if item_state=='SKIPPED' else 'failed','pqms_monitor')
       elif state.get('current')==vid or state.get('requested')==vid or state.get('selected')==vid:
        pqms_missing_since.pop(vid,None)
-       # 5.0.0-dev.4 regression: the helper existed but was never called.
+       # 5.0.0-dev.5 regression: the helper existed but was never called.
        if state.get('current')==vid:
         await pqms_commit_if_due(state,p,row)
       else:
@@ -334,7 +366,7 @@ async def done(tv,st='played',reason='unspecified'):
  if n:
   arm_start_guard(tv,'done_'+reason)
   committed=next_commit if next_commit and current and next_commit['current']==current['video_id'] and next_commit['party_id']==p['id'] else None
-  next_commit=None
+  if not committed or st!='played':next_commit=None
   if committed and st=='played' and (pqms_snapshot.get('current')==committed['next'] or pqms_snapshot.get('selected')==committed['next'] or pqms_snapshot.get('items',{}).get(committed['next'],{}).get('state')=='READY_FULL'):
    # MediaServer has already been authorized to switch; do not issue /api/play again.
    with conn() as c:
@@ -342,6 +374,8 @@ async def done(tv,st='played',reason='unspecified'):
    if updated:
     debug_event('PQMS_NEXT_ACTIVATED',tv,video_id=committed['next'])
     await cast();return
+  if committed and st=='played':
+   await cast();return
   await cast();await nxt(tv)
 async def metadata(v=None,u=None):
  v=v or video_id(u or'');a=await details([v]) if v else[]
@@ -362,7 +396,7 @@ async def prefetch_loop():
   except asyncio.CancelledError:raise
   except Exception as exc:log.warning('Prefetch: %s',exc)
   await asyncio.sleep(max(1,settings.queue_prefetch_interval))
-app=FastAPI(version='5.0.0-dev.4',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
+app=FastAPI(version='5.0.0-dev.5',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
 BANNERS.mkdir(parents=True,exist_ok=True);app.mount("/banners",StaticFiles(directory=BANNERS),name="banners");app.mount('/static',StaticFiles(directory=B/'static'),name='static')
 @app.get('/')
 async def g():return FileResponse(B/'static/guest.html')
@@ -371,7 +405,7 @@ async def h():return FileResponse(B/'static/host.html')
 @app.get('/favicon.ico')
 async def favicon():return FileResponse(B/'static/favicon.svg',media_type='image/svg+xml')
 @app.get('/api/health')
-async def health():return {'ok':True,'version':'5.0.0-dev.4'}
+async def health():return {'ok':True,'version':'5.0.0-dev.5'}
 
 
 
@@ -689,7 +723,7 @@ async def playback_debug(limit:int=200,tv:Optional[str]=None,full:bool=False,x_a
  au(x_admin_password);limit=max(1,min(limit,500));events=list(diag)
  if tv:events=[x for x in events if x.get('tv')==tv]
  if not full:events=[x for x in events if x.get('kind') not in {'PROGRESS','QUEUE_WINDOW_READY','SYNC_FOLLOWER_PROGRESS'}]
- return {'version':'5.0.0-dev.4','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
+ return {'version':'5.0.0-dev.5','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
 
 @app.delete('/api/admin/playback-debug')
 async def playback_debug_clear(x_admin_password:str=Header(default='')):
