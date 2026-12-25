@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         YouTube -> SmartTube PartyQueue
-// @namespace    smarttube-partyqueue
-// @version      4.7.7
-// @description  Fügt YouTube-Videos und Suchergebnisse zur SmartTube PartyQueue hinzu
+// @name         YouTube -> PartyQueue
+// @namespace    partyqueue
+// @version      5.0.0-dev.1
+// @description  Fügt YouTube-Videos und Suchergebnisse zur PartyQueue hinzu
 // @match        https://www.youtube.com/*
 // @match        https://youtube.com/*
 // @grant        GM_xmlhttpRequest
