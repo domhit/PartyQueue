@@ -73,7 +73,7 @@ async def state():
  p=party()
  with conn() as c:
   pls=[dict(r) for r in c.execute('SELECT p.*,COUNT(i.id) item_count FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id=p.id GROUP BY p.id ORDER BY p.name')]
-  if not p:return {'party':None,'devices':[],'all_devices':devices(),'playlists':pls,'queue':[],'current':{},'history':[],'playback':{},'quota':quota()}
+  if not p:return {'party':None,'devices':[],'all_devices':devices(),'playlists':pls,'queue':[],'current':{},'history':[],'playback':{},'quota':quota(),'theme':theme_config()}
   q=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status='queued' ORDER BY CASE WHEN source='base' THEN 1 ELSE 0 END,admin_priority DESC,CASE WHEN ?=1 THEN votes END DESC,position,id",(p['id'],p['upvote_sort']))];cu=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status='playing'",(p['id'],))];hi=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status IN ('played','skipped') ORDER BY finished_at DESC LIMIT 100",(p['id'],))]
  cm={x['target_tv']:x for x in cu};now=time.monotonic();play={}
  media_current=pqms_snapshot.get('current')
@@ -93,7 +93,7 @@ async def state():
      current_id=media.get('current');play['pqms']={'state':'playing' if current_id else 'preparing','media_position':media.get('play_position_seconds',0),'duration':media.get('play_duration_seconds',0),'received':now,'source':'mediaserver'}
      for item in q:
       if item['target_tv']=='pqms':item['media_preparation']=media.get('items',{}).get(item['video_id'],{})
- return {'party':pub(p),'devices':pub(p)['allowed_devices'],'all_devices':devices(),'playlists':pls,'queue':q,'current':cm,'history':hi,'playback':play,'quota':quota(),'mediaserver':pqms_snapshot.copy() if pqms_enabled('pqms') else None}
+ return {'party':pub(p),'devices':pub(p)['allowed_devices'],'all_devices':devices(),'playlists':pls,'queue':q,'current':cm,'history':hi,'playback':play,'quota':quota(),'mediaserver':pqms_snapshot.copy() if pqms_enabled('pqms') else None,'theme':theme_config()}
 async def cast():
  s=await state();dead=[]
  for w in clients:
@@ -292,7 +292,7 @@ async def pqms_monitor():
        await done(PQMS_TARGET_TV,'played' if item_state=='PLAYED' else 'skipped' if item_state=='SKIPPED' else 'failed','pqms_monitor')
       elif state.get('current')==vid or state.get('requested')==vid or state.get('selected')==vid:
        pqms_missing_since.pop(vid,None)
-       # 5.0.0-dev.7 regression: the helper existed but was never called.
+       # 5.0.0-dev.8 regression: the helper existed but was never called.
        if state.get('current')==vid:
         await pqms_commit_if_due(state,p,row)
       else:
@@ -396,7 +396,7 @@ async def prefetch_loop():
   except asyncio.CancelledError:raise
   except Exception as exc:log.warning('Prefetch: %s',exc)
   await asyncio.sleep(max(1,settings.queue_prefetch_interval))
-app=FastAPI(version='5.0.0-dev.7',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
+app=FastAPI(version='5.0.0-dev.8',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
 BANNERS.mkdir(parents=True,exist_ok=True);app.mount("/banners",StaticFiles(directory=BANNERS),name="banners");app.mount('/static',StaticFiles(directory=B/'static'),name='static')
 @app.get('/')
 async def g():return FileResponse(B/'static/guest.html')
@@ -405,7 +405,7 @@ async def h():return FileResponse(B/'static/host.html')
 @app.get('/favicon.ico')
 async def favicon():return FileResponse(B/'static/favicon.svg',media_type='image/svg+xml')
 @app.get('/api/health')
-async def health():return {'ok':True,'version':'5.0.0-dev.7'}
+async def health():return {'ok':True,'version':'5.0.0-dev.8'}
 
 
 
@@ -532,6 +532,77 @@ async def media_config_update(b:MediaServerConfig,x_admin_password:str=Header(de
   if b.token:c.execute("INSERT INTO settings_store(key,value) VALUES('pqms_token',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(b.token,))
  await cast()
  return await media_config(x_admin_password)
+
+THEME_NAMES=('classic','fallout','doom','cyberpunk')
+THEME_ROOT=Path(settings.data_dir)/'themes'
+
+def theme_config():
+ with conn() as c:
+  values={r['key']:r['value'] for r in c.execute("SELECT key,value FROM settings_store WHERE key LIKE 'theme_%'")}
+ name=values.get('theme_active','fallout')
+ if name not in THEME_NAMES:name='fallout'
+ result={'active':name,'scanlines':values.get('theme_scanlines','1')=='1','crt':values.get('theme_crt','1')=='1','scanline_opacity':max(0,min(0.35,float(values.get('theme_scanline_opacity','0.12'))))}
+ result['backgrounds']={t:f'/api/theme/asset/{t}/background?v={values.get("theme_asset_revision", "0")}' for t in THEME_NAMES if (THEME_ROOT/t/'background').is_file()}
+ result['fonts']={t:f'/api/theme/asset/{t}/font?v={values.get("theme_asset_revision", "0")}' for t in THEME_NAMES if (THEME_ROOT/t/'font').is_file()}
+ return result
+
+class ThemePatch(BaseModel):
+ active:str
+ scanlines:bool=True
+ crt:bool=True
+ scanline_opacity:float=0.12
+
+@app.get('/api/theme')
+async def theme_public():return theme_config()
+
+@app.get('/api/theme/asset/{name}/{kind}')
+async def theme_asset(name:str,kind:str):
+ if name not in THEME_NAMES or kind not in ('background','font'):raise HTTPException(404)
+ path=THEME_ROOT/name/kind
+ if not path.is_file():raise HTTPException(404)
+ from fastapi.responses import Response
+ media=(THEME_ROOT/name/(kind+'.mime')).read_text().strip() if (THEME_ROOT/name/(kind+'.mime')).is_file() else 'application/octet-stream'
+ return FileResponse(path,media_type=media,headers={'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'})
+
+@app.put('/api/admin/theme')
+async def theme_update(b:ThemePatch,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if b.active not in THEME_NAMES or not 0<=b.scanline_opacity<=0.35:raise HTTPException(400,'Ungültige Design-Einstellung')
+ values={'theme_active':b.active,'theme_scanlines':'1' if b.scanlines else '0','theme_crt':'1' if b.crt else '0','theme_scanline_opacity':str(b.scanline_opacity)}
+ with conn() as c:
+  for k,v in values.items():c.execute('INSERT INTO settings_store(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(k,v))
+ await cast();return theme_config()
+
+@app.put('/api/admin/theme/asset/{name}/{kind}')
+async def theme_upload(name:str,kind:str,request:Request,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if name not in THEME_NAMES or kind not in ('background','font'):raise HTTPException(404)
+ length=request.headers.get('content-length','')
+ if not length.isdigit() or not 0<int(length)<=4*1024*1024:raise HTTPException(413,'Datei maximal 4 MiB')
+ data=await request.body()
+ if len(data)!=int(length):raise HTTPException(400,'Unvollständiger Upload')
+ mime=request.headers.get('content-type','').split(';')[0].lower()
+ if kind=='background':
+  valid=(mime=='image/png' and data.startswith(b'\x89PNG\r\n\x1a\n')) or (mime=='image/jpeg' and data.startswith(b'\xff\xd8\xff')) or (mime=='image/webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP')
+ else:
+  valid=(mime=='font/woff2' and data.startswith(b'wOF2')) or (mime in ('font/ttf','application/x-font-ttf') and data.startswith(b'\x00\x01\x00\x00')) or (mime=='font/otf' and data.startswith(b'OTTO'))
+ if not valid:raise HTTPException(415,'Nur PNG/JPEG/WebP bzw. WOFF2/TTF/OTF erlaubt')
+ folder=THEME_ROOT/name;folder.mkdir(parents=True,exist_ok=True)
+ import tempfile
+ with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
+  tmp.write(data);temporary=Path(tmp.name)
+ temporary.replace(folder/kind)
+ (folder/(kind+'.mime')).write_text(mime)
+ with conn() as c:c.execute("INSERT INTO settings_store(key,value) VALUES('theme_asset_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time_ns()),))
+ await cast();return theme_config()
+
+@app.delete('/api/admin/theme/asset/{name}/{kind}')
+async def theme_delete(name:str,kind:str,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if name not in THEME_NAMES or kind not in ('background','font'):raise HTTPException(404)
+ for file in (THEME_ROOT/name/kind,THEME_ROOT/name/(kind+'.mime')):file.unlink(missing_ok=True)
+ with conn() as c:c.execute("INSERT INTO settings_store(key,value) VALUES('theme_asset_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time_ns()),))
+ await cast();return theme_config()
 
 @app.get('/api/admin/settings')
 async def admin_settings(x_admin_password:str=Header(default='')):au(x_admin_password);return all_settings()
@@ -723,7 +794,7 @@ async def playback_debug(limit:int=200,tv:Optional[str]=None,full:bool=False,x_a
  au(x_admin_password);limit=max(1,min(limit,500));events=list(diag)
  if tv:events=[x for x in events if x.get('tv')==tv]
  if not full:events=[x for x in events if x.get('kind') not in {'PROGRESS','QUEUE_WINDOW_READY','SYNC_FOLLOWER_PROGRESS'}]
- return {'version':'5.0.0-dev.7','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
+ return {'version':'5.0.0-dev.8','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
 
 @app.delete('/api/admin/playback-debug')
 async def playback_debug_clear(x_admin_password:str=Header(default='')):

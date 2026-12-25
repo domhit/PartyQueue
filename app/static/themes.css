@@ -40,9 +40,9 @@
 :root[data-pq-theme="cyberpunk"] .queue-item{border-color:#6c388d}
 :root[data-pq-theme="cyberpunk"] h1,:root[data-pq-theme="cyberpunk"] h2{letter-spacing:.06em;text-shadow:2px 2px #fa3db688}
 :root[data-pq-theme="cyberpunk"] .guest-card{border-radius:16px;border-left:4px solid #25e9f4}
-:root[data-pq-theme="fallout"] .guest-hero{background-image:linear-gradient(90deg,#06140be8,#06140b65),url('/static/theme-assets/pipboy.webp')!important}
-:root[data-pq-theme="doom"] .guest-hero{background-image:linear-gradient(90deg,#160805de,#16080555),url('/static/theme-assets/inferno.webp')!important}
-:root[data-pq-theme="cyberpunk"] .guest-hero{background-image:linear-gradient(90deg,#110523db,#11052344),url('/static/theme-assets/cyberpunk.webp')!important;border-bottom:4px solid #22f1fa}
+:root[data-pq-theme="fallout"] .guest-hero{background-image:linear-gradient(90deg,#06140be8,#06140b65),var(--theme-background,none)!important}
+:root[data-pq-theme="doom"] .guest-hero{background-image:linear-gradient(90deg,#160805de,#16080555),var(--theme-background,none)!important}
+:root[data-pq-theme="cyberpunk"] .guest-hero{background-image:linear-gradient(90deg,#110523db,#11052344),var(--theme-background,none)!important;border-bottom:4px solid #22f1fa}
 :root[data-pq-theme="fallout"] .guest-hero,:root[data-pq-theme="doom"] .guest-hero,:root[data-pq-theme="cyberpunk"] .guest-hero{min-height:290px;background-size:cover!important;background-position:center!important;position:relative}
 :root[data-pq-theme="fallout"] .guest-hero:after{content:'● SIGNAL ONLINE  /  RADIO ACTIVE';position:absolute;right:15px;top:12px;padding:5px 9px;background:#081d0bd9;border:1px solid #b2fa8d;color:#b2fa8d;font:700 11px Consolas,monospace;letter-spacing:.08em}
 :root[data-pq-theme="doom"] .guest-hero:after{content:'// ARENA JUKEBOX //';position:absolute;right:14px;top:14px;background:#1d0c08dd;border:1px solid #ef6b3d;padding:6px 10px;color:#ffc098;font:800 12px Impact,sans-serif;letter-spacing:.1em}
@@ -55,3 +55,21 @@
 :root[data-pq-theme="fallout"] .guest-card,:root[data-pq-theme="doom"] .guest-card,:root[data-pq-theme="cyberpunk"] .guest-card{position:relative;overflow:hidden}
 :root[data-pq-theme="fallout"] .guest-card:after,:root[data-pq-theme="doom"] .guest-card:after,:root[data-pq-theme="cyberpunk"] .guest-card:after{content:'';position:absolute;right:0;top:0;width:34px;height:3px;background:var(--pq-accent)}
 @media(max-width:520px){:root[data-pq-theme] .guest-hero{min-height:240px}:root[data-pq-theme] .guest-hero:after{font-size:9px;top:6px;right:6px}}
+
+/* Host-controlled runtime settings */
+:root[data-pq-theme="fallout"] body{font-family:var(--theme-font,'Lucida Console',Consolas,monospace);font-smooth:never}
+:root[data-pq-theme="fallout"] .guest-hero h1{font-family:var(--theme-font,'Lucida Console',Consolas,monospace);letter-spacing:.02em}
+:root[data-pq-theme="doom"] .guest-hero h1{font-family:var(--theme-font,Impact,sans-serif)}
+:root[data-pq-theme="cyberpunk"]{--pq-accent:#fcee0a;--pq-bg:#0a0d10;--pq-card:#12191b;--pq-border:#00f0ff;--pq-text:#f7f8e9;--pq-muted:#b8d5d6}
+:root[data-pq-theme="cyberpunk"] body,:root[data-pq-theme="cyberpunk"] .guest-body{background:#0a0d10;color:#f7f8e9}
+:root[data-pq-theme="cyberpunk"] .card{background:#12191b;border-color:#00f0ff;border-radius:0;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+:root[data-pq-theme="cyberpunk"] .guest-card{border-left:5px solid #fcee0a}
+:root[data-pq-theme="cyberpunk"] button:not(.danger):not(.secondary){background:#fcee0a;color:#0a0d10;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
+:root[data-pq-theme="cyberpunk"] .guest-hero{border-color:#fcee0a}
+:root[data-pq-theme="cyberpunk"] h1{font-family:var(--theme-font,Impact,sans-serif);color:#fcee0a;text-shadow:3px 3px #00f0ff}
+:root[data-pq-theme="cyberpunk"] .progress>div{background:linear-gradient(90deg,#fcee0a,#00f0ff)}
+:root[data-pq-theme="fallout"] .guest-app{border-left:7px solid #263927;border-right:7px solid #263927;border-radius:24px;box-shadow:inset 0 0 30px #000}
+:root[data-pq-theme="fallout"] .guest-hero{border-radius:22px 22px 36px 36px;box-shadow:inset 0 0 55px #000,inset 0 0 0 7px #263927}
+:root[data-pq-theme="fallout"][data-crt="on"] .guest-app:before{content:'';pointer-events:none;position:fixed;inset:0;z-index:60;border-radius:8% / 5%;box-shadow:inset 0 0 45px 12px #0008}
+:root[data-pq-theme="fallout"][data-scanlines="on"] body:after{content:'';position:fixed;inset:0;pointer-events:none;z-index:61;background:repeating-linear-gradient(to bottom,transparent 0,transparent 3px,rgba(0,0,0,var(--scanline-opacity,.12)) 4px);border-radius:6% / 4%}
+@media(prefers-reduced-motion:reduce){:root[data-pq-theme="fallout"] body:after{animation:none}}

@@ -1,3 +1,10 @@
+## 5.0.0-dev.8 (2026-12-25)
+
+- Central host-controlled designs for all guests, synchronized through WebSocket state.
+- Authenticated private per-theme background and font uploads in persistent data/themes.
+- Pip-Boy CRT and scanline controls, Cyberpunk yellow/cyan palette.
+- No bundled visual assets or third-party fonts; MediaServer unchanged.
+
 ## 5.0.0-dev.7 (2026-12-25)
 
 - Rich illustrated Pip-Boy, Inferno and Cyberpunk hero treatments and decorative panels.
