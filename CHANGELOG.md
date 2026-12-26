@@ -1,3 +1,9 @@
+### 5.0.0-dev.11 (2026-12-26)
+- Responsive separate background, Display/UI font and five icon upload rows.
+- Per-theme optional umlaut transliteration and display-only title suffix cleanup.
+- Theme-specific hero frames and correct UI font for song titles and artists.
+- Removed completed legacy theme migration; playback untouched.
+
 ## 5.0.0-dev.10 (2026-12-26)
 
 - Neutral internal theme IDs and one-time SQLite/private-asset migration.
