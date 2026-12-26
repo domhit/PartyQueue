@@ -1,3 +1,8 @@
+### 5.0.0-dev.12 (2026-12-26)
+- Persist umlaut setting per theme and preserve per-theme CRT/scanlines/opacity.
+- Restrict asset editor to active theme to prevent wrong-theme uploads.
+- Restore/reset operations use the selected active theme.
+
 ### 5.0.0-dev.11 (2026-12-26)
 - Responsive separate background, Display/UI font and five icon upload rows.
 - Per-theme optional umlaut transliteration and display-only title suffix cleanup.
