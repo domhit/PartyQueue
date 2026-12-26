@@ -7,3 +7,5 @@ adb/
 data/banners/*
 !data/banners/.gitkeep
 *.zip
+
+data/themes/

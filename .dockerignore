@@ -10,3 +10,5 @@ __pycache__
 *.db-wal
 *.zip
 .DS_Store
+
+data/themes/

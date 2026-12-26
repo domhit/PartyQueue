@@ -73,7 +73,7 @@ async def state():
  p=party()
  with conn() as c:
   pls=[dict(r) for r in c.execute('SELECT p.*,COUNT(i.id) item_count FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id=p.id GROUP BY p.id ORDER BY p.name')]
-  if not p:return {'party':None,'devices':[],'all_devices':devices(),'playlists':pls,'queue':[],'current':{},'history':[],'playback':{},'quota':quota()}
+  if not p:return {'party':None,'devices':[],'all_devices':devices(),'playlists':pls,'queue':[],'current':{},'history':[],'playback':{},'quota':quota(),'theme':theme_config()}
   q=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status='queued' ORDER BY CASE WHEN source='base' THEN 1 ELSE 0 END,admin_priority DESC,CASE WHEN ?=1 THEN votes END DESC,position,id",(p['id'],p['upvote_sort']))];cu=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status='playing'",(p['id'],))];hi=[dict(r) for r in c.execute("SELECT queue.*,(SELECT COUNT(*) FROM hype_votes hv WHERE hv.queue_id=queue.id) hypes FROM queue WHERE party_id=? AND status IN ('played','skipped') ORDER BY finished_at DESC LIMIT 100",(p['id'],))]
  cm={x['target_tv']:x for x in cu};now=time.monotonic();play={}
  media_current=pqms_snapshot.get('current')
@@ -93,7 +93,7 @@ async def state():
      current_id=media.get('current');play['pqms']={'state':'playing' if current_id else 'preparing','media_position':media.get('play_position_seconds',0),'duration':media.get('play_duration_seconds',0),'received':now,'source':'mediaserver'}
      for item in q:
       if item['target_tv']=='pqms':item['media_preparation']=media.get('items',{}).get(item['video_id'],{})
- return {'party':pub(p),'devices':pub(p)['allowed_devices'],'all_devices':devices(),'playlists':pls,'queue':q,'current':cm,'history':hi,'playback':play,'quota':quota(),'mediaserver':pqms_snapshot.copy() if pqms_enabled('pqms') else None}
+ return {'party':pub(p),'devices':pub(p)['allowed_devices'],'all_devices':devices(),'playlists':pls,'queue':q,'current':cm,'history':hi,'playback':play,'quota':quota(),'mediaserver':pqms_snapshot.copy() if pqms_enabled('pqms') else None,'theme':theme_config()}
 async def cast():
  s=await state();dead=[]
  for w in clients:
@@ -292,7 +292,7 @@ async def pqms_monitor():
        await done(PQMS_TARGET_TV,'played' if item_state=='PLAYED' else 'skipped' if item_state=='SKIPPED' else 'failed','pqms_monitor')
       elif state.get('current')==vid or state.get('requested')==vid or state.get('selected')==vid:
        pqms_missing_since.pop(vid,None)
-       # 5.0.0-dev.5 regression: the helper existed but was never called.
+       # Commit the next prepared title during the final playback window.
        if state.get('current')==vid:
         await pqms_commit_if_due(state,p,row)
       else:
@@ -396,7 +396,7 @@ async def prefetch_loop():
   except asyncio.CancelledError:raise
   except Exception as exc:log.warning('Prefetch: %s',exc)
   await asyncio.sleep(max(1,settings.queue_prefetch_interval))
-app=FastAPI(version='5.0.0-dev.5',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
+app=FastAPI(version='5.1.0',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
 BANNERS.mkdir(parents=True,exist_ok=True);app.mount("/banners",StaticFiles(directory=BANNERS),name="banners");app.mount('/static',StaticFiles(directory=B/'static'),name='static')
 @app.get('/')
 async def g():return FileResponse(B/'static/guest.html')
@@ -405,7 +405,7 @@ async def h():return FileResponse(B/'static/host.html')
 @app.get('/favicon.ico')
 async def favicon():return FileResponse(B/'static/favicon.svg',media_type='image/svg+xml')
 @app.get('/api/health')
-async def health():return {'ok':True,'version':'5.0.0-dev.5'}
+async def health():return {'ok':True,'version':'5.1.0'}
 
 
 
@@ -532,6 +532,117 @@ async def media_config_update(b:MediaServerConfig,x_admin_password:str=Header(de
   if b.token:c.execute("INSERT INTO settings_store(key,value) VALUES('pqms_token',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(b.token,))
  await cast()
  return await media_config(x_admin_password)
+
+THEME_NAMES=('classic','wasteland','inferno','neongrid','neoncoast')
+THEME_ICONS=('logo','search','wishes','vote','hype')
+THEME_ROOT=Path(settings.data_dir)/'themes'
+def theme_config():
+ with conn() as c:
+  values={r['key']:r['value'] for r in c.execute("SELECT key,value FROM settings_store WHERE key LIKE 'theme_%'")}
+ name=values.get('theme_active','wasteland')
+ if name not in THEME_NAMES:name='wasteland'
+ result={'active':name,'scanlines':values.get('theme_scanlines_'+name,values.get('theme_scanlines','1'))=='1','crt':values.get('theme_crt_'+name,values.get('theme_crt','1'))=='1','scanline_opacity':max(0,min(0.35,float(values.get('theme_scanline_opacity_'+name,values.get('theme_scanline_opacity','0.12'))))),'transliterate':{t:{'display':values.get('theme_transliterate_display_'+t,values.get('theme_transliterate_'+t,'0'))=='1','ui':values.get('theme_transliterate_ui_'+t,'0')=='1'} for t in THEME_NAMES}}
+ result['profiles']={t:{'scanlines':values.get('theme_scanlines_'+t,values.get('theme_scanlines','1'))=='1','crt':values.get('theme_crt_'+t,values.get('theme_crt','1'))=='1','scanline_opacity':float(values.get('theme_scanline_opacity_'+t,values.get('theme_scanline_opacity','0.12')))} for t in THEME_NAMES}
+ result['backgrounds']={t:f'/api/theme/asset/{t}/background?v={values.get("theme_asset_revision", "0")}' for t in THEME_NAMES if (THEME_ROOT/t/'background').is_file()}
+ result['icons']={t:{k:f'/api/theme/icon/{t}/{k}?v={values.get("theme_asset_revision","0")}' for k in THEME_ICONS if (THEME_ROOT/t/'icons'/k).is_file()} for t in THEME_NAMES}
+ result['fonts']={t:{k:f'/api/theme/asset/{t}/{k}?v={values.get("theme_asset_revision", "0")}' for k in ('font_display','font_ui') if (THEME_ROOT/t/k).is_file()} for t in THEME_NAMES}
+ return result
+
+class ThemePatch(BaseModel):
+ active:str
+ scanlines:bool=True
+ crt:bool=True
+ scanline_opacity:float=0.12
+ transliterate:dict[str,dict[str,bool]]={}
+
+@app.get('/api/theme')
+async def theme_public():return theme_config()
+
+@app.get('/api/theme/asset/{name}/{kind}')
+async def theme_asset(name:str,kind:str):
+ if name not in THEME_NAMES or kind not in ('background','font_display','font_ui'):raise HTTPException(404)
+ path=THEME_ROOT/name/kind
+ if not path.is_file():raise HTTPException(404)
+ from fastapi.responses import Response
+ media=(THEME_ROOT/name/(kind+'.mime')).read_text().strip() if (THEME_ROOT/name/(kind+'.mime')).is_file() else 'application/octet-stream'
+ return FileResponse(path,media_type=media,headers={'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'})
+
+@app.get('/api/theme/icon/{name}/{kind}')
+async def theme_icon(name:str,kind:str):
+ if name not in THEME_NAMES or kind not in THEME_ICONS:raise HTTPException(404)
+ path=THEME_ROOT/name/'icons'/kind
+ if not path.is_file():raise HTTPException(404)
+ mime=path.with_name(kind+'.mime').read_text().strip() if path.with_name(kind+'.mime').is_file() else 'image/png'
+ return FileResponse(path,media_type=mime,headers={'X-Content-Type-Options':'nosniff','Cache-Control':'private,max-age=3600'})
+
+@app.put('/api/admin/theme/icon/{name}/{kind}')
+async def theme_icon_upload(name:str,kind:str,request:Request,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if name not in THEME_NAMES or kind not in THEME_ICONS:raise HTTPException(404)
+ length=request.headers.get('content-length','')
+ if not length.isdigit() or not 0<int(length)<=1024*1024:raise HTTPException(413,'Icon maximal 1 MiB')
+ data=await request.body();mime=request.headers.get('content-type','').split(';')[0].lower()
+ if len(data)!=int(length):raise HTTPException(400,'Unvollständiger Upload')
+ valid=(mime=='image/png' and data.startswith(b'\x89PNG\r\n\x1a\n')) or (mime=='image/webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP')
+ if not valid:raise HTTPException(415,'Nur PNG/WebP erlaubt')
+ folder=THEME_ROOT/name/'icons';folder.mkdir(parents=True,exist_ok=True)
+ import tempfile
+ with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:tmp.write(data);temporary=Path(tmp.name)
+ temporary.replace(folder/kind);(folder/(kind+'.mime')).write_text(mime)
+ with conn() as c:c.execute("INSERT INTO settings_store(key,value) VALUES('theme_asset_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time_ns()),))
+ await cast();return theme_config()
+
+@app.delete('/api/admin/theme/icon/{name}/{kind}')
+async def theme_icon_delete(name:str,kind:str,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if name not in THEME_NAMES or kind not in THEME_ICONS:raise HTTPException(404)
+ for f in (THEME_ROOT/name/'icons'/kind,THEME_ROOT/name/'icons'/(kind+'.mime')):f.unlink(missing_ok=True)
+ with conn() as c:c.execute("INSERT INTO settings_store(key,value) VALUES('theme_asset_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time_ns()),))
+ await cast();return theme_config()
+
+@app.put('/api/admin/theme')
+async def theme_update(b:ThemePatch,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if b.active not in THEME_NAMES or not 0<=b.scanline_opacity<=0.35:raise HTTPException(400,'Ungültige Design-Einstellung')
+ values={'theme_active':b.active,'theme_scanlines_'+b.active:'1' if b.scanlines else '0','theme_crt_'+b.active:'1' if b.crt else '0','theme_scanline_opacity_'+b.active:str(b.scanline_opacity)}
+ for name,roles in b.transliterate.items():
+  if name in THEME_NAMES:
+   for role in ('display','ui'):
+    if role in roles:values['theme_transliterate_'+role+'_'+name]='1' if roles[role] else '0'
+ with conn() as c:
+  for k,v in values.items():c.execute('INSERT INTO settings_store(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(k,v))
+ await cast();return theme_config()
+
+@app.put('/api/admin/theme/asset/{name}/{kind}')
+async def theme_upload(name:str,kind:str,request:Request,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if name not in THEME_NAMES or kind not in ('background','font_display','font_ui'):raise HTTPException(404)
+ length=request.headers.get('content-length','')
+ if not length.isdigit() or not 0<int(length)<=4*1024*1024:raise HTTPException(413,'Datei maximal 4 MiB')
+ data=await request.body()
+ if len(data)!=int(length):raise HTTPException(400,'Unvollständiger Upload')
+ mime=request.headers.get('content-type','').split(';')[0].lower()
+ if kind=='background':
+  valid=(mime=='image/png' and data.startswith(b'\x89PNG\r\n\x1a\n')) or (mime=='image/jpeg' and data.startswith(b'\xff\xd8\xff')) or (mime=='image/webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP')
+ else:
+  valid=(mime=='font/woff2' and data.startswith(b'wOF2')) or (mime in ('font/ttf','application/x-font-ttf') and data.startswith(b'\x00\x01\x00\x00')) or (mime=='font/otf' and data.startswith(b'OTTO'))
+ if not valid:raise HTTPException(415,'Nur PNG/JPEG/WebP bzw. WOFF2/TTF/OTF erlaubt')
+ folder=THEME_ROOT/name;folder.mkdir(parents=True,exist_ok=True)
+ import tempfile
+ with tempfile.NamedTemporaryFile(dir=folder,delete=False) as tmp:
+  tmp.write(data);temporary=Path(tmp.name)
+ temporary.replace(folder/kind)
+ (folder/(kind+'.mime')).write_text(mime)
+ with conn() as c:c.execute("INSERT INTO settings_store(key,value) VALUES('theme_asset_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time_ns()),))
+ await cast();return theme_config()
+
+@app.delete('/api/admin/theme/asset/{name}/{kind}')
+async def theme_delete(name:str,kind:str,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ if name not in THEME_NAMES or kind not in ('background','font_display','font_ui'):raise HTTPException(404)
+ for file in (THEME_ROOT/name/kind,THEME_ROOT/name/(kind+'.mime')):file.unlink(missing_ok=True)
+ with conn() as c:c.execute("INSERT INTO settings_store(key,value) VALUES('theme_asset_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time_ns()),))
+ await cast();return theme_config()
 
 @app.get('/api/admin/settings')
 async def admin_settings(x_admin_password:str=Header(default='')):au(x_admin_password);return all_settings()
@@ -723,7 +834,7 @@ async def playback_debug(limit:int=200,tv:Optional[str]=None,full:bool=False,x_a
  au(x_admin_password);limit=max(1,min(limit,500));events=list(diag)
  if tv:events=[x for x in events if x.get('tv')==tv]
  if not full:events=[x for x in events if x.get('kind') not in {'PROGRESS','QUEUE_WINDOW_READY','SYNC_FOLLOWER_PROGRESS'}]
- return {'version':'5.0.0-dev.5','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
+ return {'version':'5.1.0','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
 
 @app.delete('/api/admin/playback-debug')
 async def playback_debug_clear(x_admin_password:str=Header(default='')):
@@ -865,7 +976,7 @@ def recap_html(p,rows):
   d=local_time(r.get('started_at') or r.get('created_at'));clock=d.strftime('%H:%M') if d else '–';source='Wunsch' if r['source']=='request' else 'Grundplaylist';status='übersprungen' if r['status']=='skipped' else 'gespielt';who=r.get('requested_by') if r['source']=='request' else 'Grundplaylist'
   tracks.append(f'<article class="track"><div class="number">{i}</div><div class="time">{clock}</div><img src="{safe(r.get("thumbnail"))}" alt=""><div><h3>{safe(r["title"])}</h3><p>{safe(r.get("channel"))}</p><div class="meta"><span>👤 {safe(who)}</span><span>👍 {int(r.get("votes") or 0)}</span><span>🎶 {source}</span><span>🔥 {int(r.get('hypes') or 0)}</span><span>{status}</span></div></div><a href="https://www.youtube.com/watch?v={safe(r["video_id"])}" target="_blank" rel="noopener">YouTube ↗</a></article>')
  ranking=''.join(f'<li><span>{safe(n)}</span><strong>{v}</strong></li>' for n,v in sorted(requesters.items(),key=lambda x:(-x[1],x[0]))[:10]) or '<li><span>Keine Wünsche</span><strong>0</strong></li>'
- return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe(p['name'])} – Party Recap</title><style>:root{{--card:#141b2d;--line:#283653;--text:#f8fafc;--muted:#9ca9bf;--blue:#38bdf8}}*{{box-sizing:border-box}}body{{margin:0;background:radial-gradient(circle at top,#18264a,#090d18 38%);color:var(--text);font-family:system-ui}}main{{max-width:980px;margin:auto;padding:32px 18px 70px}}.hero{{text-align:center;padding:42px 22px;background:linear-gradient(135deg,#172554dd,#3b0764cc);border:1px solid #4c5c88;border-radius:28px}}h1{{font-size:clamp(38px,7vw,72px);margin:8px 0}}.hero p{{line-height:1.65;font-size:19px}}.stats{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}}.stat,.records>div,.panel{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}}.stat strong,.stat small,.records span,.records strong,.records small{{display:block}}.stat strong{{font-size:25px;margin:7px 0}}small,p{{color:var(--muted)}}.records{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}}.panel{{margin-top:20px}}.track{{display:grid;grid-template-columns:34px 48px 72px 1fr auto;gap:10px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}}.track img{{width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:9px}}.track h3,.track p{{margin:0}}.number,.time,a{{color:var(--blue);font-weight:700}}.meta{{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px}}.meta span{{background:#1f2937;padding:4px 8px;border-radius:99px}}.ranking{{list-style:none;padding:0}}.ranking li{{display:flex;justify-content:space-between;padding:10px;border-top:1px solid var(--line)}}footer{{text-align:center;color:var(--muted);margin-top:34px}}@media(max-width:700px){{.stats{{grid-template-columns:repeat(2,1fr)}}.records{{grid-template-columns:1fr}}.track{{grid-template-columns:30px 42px 1fr}}.track img{{display:none}}.track>a{{grid-column:3}}}}@media print{{body{{background:white;color:#111}}.hero,.stat,.records>div,.panel{{background:white;color:#111}}}}</style></head><body><main><header class="hero"><div style="font-size:52px">🎉</div><h1>{safe(p['name'])}</h1><p>Hier ist die Playlist unserer <strong>{safe(p['name'])}</strong> vom <strong>{date_text}</strong>.<br>Losgelegt haben wir um <strong>{start_text}</strong> und <strong>{duration_text(seconds)}</strong> durchgehalten.<br>Danke für den schönen Abend! 🍻🎵</p></header><div class="stats">{cards_html}</div>{records}<section class="panel"><h2>🏅 Wunschgeber-Ranking</h2><ol class="ranking">{ranking}</ol></section><section class="panel"><h2>🎶 Unsere Playlist</h2>{''.join(tracks) if tracks else '<p>Keine gespielten Titel vorhanden.</p>'}</section><footer>Erstellt mit PartyQueue · Party Recap V4.7.0</footer></main></body></html>"""
+ return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe(p['name'])} – Party Recap</title><style>:root{{--card:#141b2d;--line:#283653;--text:#f8fafc;--muted:#9ca9bf;--blue:#38bdf8}}*{{box-sizing:border-box}}body{{margin:0;background:radial-gradient(circle at top,#18264a,#090d18 38%);color:var(--text);font-family:system-ui}}main{{max-width:980px;margin:auto;padding:32px 18px 70px}}.hero{{text-align:center;padding:42px 22px;background:linear-gradient(135deg,#172554dd,#3b0764cc);border:1px solid #4c5c88;border-radius:28px}}h1{{font-size:clamp(38px,7vw,72px);margin:8px 0}}.hero p{{line-height:1.65;font-size:19px}}.stats{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}}.stat,.records>div,.panel{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}}.stat strong,.stat small,.records span,.records strong,.records small{{display:block}}.stat strong{{font-size:25px;margin:7px 0}}small,p{{color:var(--muted)}}.records{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}}.panel{{margin-top:20px}}.track{{display:grid;grid-template-columns:34px 48px 72px 1fr auto;gap:10px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}}.track img{{width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:9px}}.track h3,.track p{{margin:0}}.number,.time,a{{color:var(--blue);font-weight:700}}.meta{{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px}}.meta span{{background:#1f2937;padding:4px 8px;border-radius:99px}}.ranking{{list-style:none;padding:0}}.ranking li{{display:flex;justify-content:space-between;padding:10px;border-top:1px solid var(--line)}}footer{{text-align:center;color:var(--muted);margin-top:34px}}@media(max-width:700px){{.stats{{grid-template-columns:repeat(2,1fr)}}.records{{grid-template-columns:1fr}}.track{{grid-template-columns:30px 42px 1fr}}.track img{{display:none}}.track>a{{grid-column:3}}}}@media print{{body{{background:white;color:#111}}.hero,.stat,.records>div,.panel{{background:white;color:#111}}}}</style></head><body><main><header class="hero"><div style="font-size:52px">🎉</div><h1>{safe(p['name'])}</h1><p>Hier ist die Playlist unserer <strong>{safe(p['name'])}</strong> vom <strong>{date_text}</strong>.<br>Losgelegt haben wir um <strong>{start_text}</strong> und <strong>{duration_text(seconds)}</strong> durchgehalten.<br>Danke für den schönen Abend! 🍻🎵</p></header><div class="stats">{cards_html}</div>{records}<section class="panel"><h2>🏅 Wunschgeber-Ranking</h2><ol class="ranking">{ranking}</ol></section><section class="panel"><h2>🎶 Unsere Playlist</h2>{''.join(tracks) if tracks else '<p>Keine gespielten Titel vorhanden.</p>'}</section><footer>Erstellt mit PartyQueue · Party Recap V5.1.0</footer></main></body></html>"""
 
 def recap_pdf(p,rows):
  out=io.BytesIO();doc=SimpleDocTemplate(out,pagesize=A4,rightMargin=16*mm,leftMargin=16*mm,topMargin=15*mm,bottomMargin=15*mm,title=f"{p['name']} - Party Recap",author='PartyQueue')
@@ -885,7 +996,7 @@ def recap_pdf(p,rows):
  for i,r in enumerate(rows,1):
   d=local_time(r.get('started_at') or r.get('created_at'));clock=d.strftime('%H:%M') if d else '-';who=r.get('requested_by') if r['source']=='request' else 'Grundplaylist';status='uebersprungen' if r['status']=='skipped' else 'gespielt';tracks.append([str(i),clock,Paragraph(f"<b>{xml_escape(r['title'])}</b><br/><font color='#64748b'>{xml_escape(r.get('channel') or '')} - {status} - Hype {int(r.get('hypes') or 0)}</font>",styles['Song']),Paragraph(xml_escape(who or ''),styles['Small']),str(int(r.get('votes') or 0))])
  tt=Table(tracks,colWidths=[10*mm,16*mm,81*mm,37*mm,16*mm],repeatRows=1);tt.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#172554')),('TEXTCOLOR',(0,0),(-1,0),colors.white),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('FONTSIZE',(0,0),(-1,0),8),('GRID',(0,0),(-1,-1),0.3,colors.HexColor('#cbd5e1')),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('ALIGN',(0,0),(1,-1),'CENTER'),('ALIGN',(4,0),(4,-1),'CENTER'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#f8fafc')]),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]));story.append(tt)
- def footer(canvas,doc):canvas.saveState();canvas.setFont('Helvetica',8);canvas.setFillColor(colors.HexColor('#64748b'));canvas.drawString(16*mm,8*mm,'Erstellt mit PartyQueue V4.7.0');canvas.drawRightString(A4[0]-16*mm,8*mm,f'Seite {doc.page}');canvas.restoreState()
+ def footer(canvas,doc):canvas.saveState();canvas.setFont('Helvetica',8);canvas.setFillColor(colors.HexColor('#64748b'));canvas.drawString(16*mm,8*mm,'Erstellt mit PartyQueue V5.1.0');canvas.drawRightString(A4[0]-16*mm,8*mm,f'Seite {doc.page}');canvas.restoreState()
  doc.build(story,onFirstPage=footer,onLaterPages=footer);out.seek(0);return out
 
 @app.get('/api/party/{pid}/export/{fmt}')

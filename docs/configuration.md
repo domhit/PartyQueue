@@ -1,3 +1,8 @@
-# Configuration
+# Konfiguration
 
-Eigener Docker-Stack und Datenordner. ADMIN_PASSWORD und YouTube API Key konfigurieren. MediaServer URL und API-Token im Host eintragen. Nur eine aktive steuernde PartyQueue-Instanz pro MediaServer.
+- Docker Compose: `docker compose up -d --build`, Web-Port `8788`, persistentes Volume `./data:/app/data`.
+- `.env`: `ADMIN_PASSWORD` und `YOUTUBE_API_KEY` konfigurieren; weitere Parameter siehe `app/config.py`.
+- Host: `/host` öffnen, anmelden, MediaServer-URL und API-Token unter **Einstellungen** speichern.
+- Pro MediaServer nur **eine aktive steuernde PartyQueue-Instanz** verwenden.
+- Designs zentral im Host verwalten; Uploads bleiben in `DATA_DIR/themes/`.
+- Vor Updates SQLite-Datenbank und private Uploads sichern.

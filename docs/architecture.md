@@ -1,3 +1,3 @@
-# Architecture
+# Architektur
 
-PartyQueue steuert Partys, Queue, Voting und Skip. MediaServer 0.4.9 übernimmt Downloads, SponsorBlock, VAAPI, HLS und Cache. Prefetch bis 20 Kandidaten; Flush beim Partywechsel. Keine zweite Queue im MediaServer.
+PartyQueue 5.1.0 ist eine eigenständige FastAPI-/SQLite-Anwendung. PartyQueue verwaltet Partys, Queue, Wünsche, Votes, Hypes, Playlists, Skip und WebSocket-Zustand. Der separat betriebene MediaServer 0.4.9 übernimmt YouTube-Aufbereitung, SponsorBlock, Encoding, HLS und Cache. PartyQueue wählt vorbereitete Folgetitel und autorisiert deren automatische Übergabe; der MediaServer entscheidet nicht selbst über die Wunschpriorität. Beim Partywechsel wird der MediaServer geleert. Browser und VLC konsumieren den gemeinsamen HLS-Stream, liefern aber keine verlässlichen Playback-Events an PartyQueue. Designs und private Assets liegen im persistenten `DATA_DIR/themes`.

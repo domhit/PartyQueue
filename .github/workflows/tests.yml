@@ -23,6 +23,9 @@ jobs:
         run: |
           node --check app/static/host.js
           node --check app/static/guest.js
+          node --check app/static/themes.js
+          node --check app/static/theme-admin.js
+          node --check app/static/title-display.js
           
       - name: Regression tests
         env:
