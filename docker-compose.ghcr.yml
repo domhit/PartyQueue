@@ -1,6 +1,6 @@
 services:
   partyqueue:
-    image: ghcr.io/domhit/partyqueue:develop
+    image: ghcr.io/domhit/partyqueue:5.1.0
     container_name: partyqueue
     restart: unless-stopped
     env_file:

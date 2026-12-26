@@ -105,62 +105,6 @@ document.querySelectorAll('[data-export]').forEach(b=>b.onclick=()=>st?.party?op
 setInterval(()=>{if(!st)return;let tv=$('#tv').value,p=st.playback[tv],c=st.current[tv];if(!p||!c||p.state!=='playing')return;let x=Math.min(c.duration_seconds,p.media_position+(Date.now()-progressStamp)/1000),bar=$('#current .progress>div'),label=$('#hostPos');if(bar)bar.style.width=`${Math.min(100,x/c.duration_seconds*100)}%`;if(label)label.textContent=fmt(x)},250);
 let debugData=null,debugTimer=null;
 function debugDetails(e){let skip=new Set(['seq','time','kind','tv']);return Object.entries(e).filter(([k])=>!skip.has(k)).map(([k,v])=>`${esc(k)}=${esc(typeof v==='object'?JSON.stringify(v):v)}`).join(' · ')}
-function renderMediaServerQueues(data){
-
-   const root =
-      document.getElementById(
-         'smarttubeQueues'
-      );
-
-   if(!root){
-      return;
-   }
-
-   const queues =
-      data.smarttube_queues || {};
-
-   root.innerHTML =
-      Object.entries(queues)
-      .map(([id,q])=>{
-
-         if(q.error){
-
-            return `
-               <div class="debug-device">
-                  <b>${esc(id)}</b>
-                  <small>${esc(q.error)}</small>
-               </div>
-            `;
-         }
-
-         return `
-            <div class="debug-device">
-
-               <b>${esc(q.name)}</b>
-
-               <small>
-                  Video:
-                  ${esc(q.currentVideoId || '-')}
-               </small>
-
-               <small>
-                  Index:
-                  ${q.currentIndex}
-               </small>
-
-               <pre style="white-space:pre-wrap;font-size:11px">
-${esc(JSON.stringify(
-   q.raw_queue_response,
-   null,
-   2
-))}
-               </pre>
-
-            </div>
-         `;
-      })
-      .join('');
-}
 function renderDebug(data){
  debugData=data;
  $('#debugStatus').textContent=`${data.events.length} Ereignisse · ${new Date(data.generated_at).toLocaleTimeString('de-DE')}`;

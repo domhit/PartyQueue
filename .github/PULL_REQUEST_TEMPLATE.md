@@ -9,8 +9,8 @@
 ## Tests
 
 - [ ] Python-Syntax geprueft
-- [ ] Host-JavaScript geprueft
-- [ ] Gast-JavaScript geprueft
+- [ ] Alle Frontend-JavaScript-Dateien geprueft
+- [ ] Regressionstests erfolgreich
 - [ ] Container startet
 - [ ] Health-Endpunkt korrekt
 - [ ] Bestehende Datenbank getestet

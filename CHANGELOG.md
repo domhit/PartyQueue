@@ -1,3 +1,13 @@
+# Changelog
+
+## 5.1.0 (2026-12-26)
+
+- Erstes offizielles Stable-Release der eigenständigen PartyQueue mit fünf zentral gesteuerten Designs.
+- Private Hintergründe, Display-/UI-Fonts, Icons, getrennte Umlaut-Umschreibung und CRT-Effekte.
+- Host-autorisierte automatische MediaServer-Titelwechsel, Queue-Abgleich, Wünsche, Votes, Hypes und Partyarchiv.
+- Release-Versionsangaben und Dokumentation vereinheitlicht; Regressionstests ohne historische Versionssuffixe konsolidiert.
+- Kompatibel mit PartyQueue MediaServer 0.4.9; Wiedergabelogik unverändert.
+
 ### 5.0.0-dev.13 (2026-12-26)
 - Independent per-theme Display/UI umlaut transliteration, persisted in SQLite.
 - Display-only heading conversion updates on theme changes without altering stored text.

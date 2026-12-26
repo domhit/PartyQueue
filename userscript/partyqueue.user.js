@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube -> PartyQueue
 // @namespace    partyqueue
-// @version      5.0.0-dev.1
+// @version      5.1.0
 // @description  Fügt YouTube-Videos und Suchergebnisse zur PartyQueue hinzu
 // @match        https://www.youtube.com/*
 // @match        https://youtube.com/*
@@ -11,7 +11,7 @@
 // ==/UserScript==
 (() => {
   'use strict';
-  const PARTYQUEUE = 'http://partyqueue.local:8787';
+  const PARTYQUEUE = 'http://partyqueue.local:8788';
   const BUTTON_CLASS = 'partyqueue-result-button';
   let activeDialog = null;
 

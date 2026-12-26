@@ -1,5 +1,5 @@
 name: Bug Report
-description: Fehler in SmartTube PartyQueue melden
+description: Fehler in PartyQueue melden
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -7,20 +7,20 @@ body:
     id: version
     attributes:
       label: PartyQueue-Version
-      placeholder: v4.5.0
+      placeholder: v5.1.0
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: TV / Streaming-Geraet
-      placeholder: Xiaomi TV Box, Sony Android TV, Fire TV 4K Max
+      label: Browser / Client
+      placeholder: Brave, Firefox, VLC, Android, iPad
     validations:
       required: true
   - type: input
-    id: smarttube
+    id: mediaserver
     attributes:
-      label: SmartTube-Version
+      label: MediaServer-Version
   - type: textarea
     id: description
     attributes:

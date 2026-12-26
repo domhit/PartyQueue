@@ -29,5 +29,6 @@ body:
         - Playback
         - Playlists
         - Archiv / Exporte
-        - TV / ADB
-        - Deployment
+        - Designs / Themes
+        - MediaServer
+  - Deployment
