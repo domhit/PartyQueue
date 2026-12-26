@@ -1,3 +1,8 @@
+### 5.0.0-dev.13 (2026-12-26)
+- Independent per-theme Display/UI umlaut transliteration, persisted in SQLite.
+- Display-only heading conversion updates on theme changes without altering stored text.
+- Playback and MediaServer unchanged.
+
 ### 5.0.0-dev.12 (2026-12-26)
 - Persist umlaut setting per theme and preserve per-theme CRT/scanlines/opacity.
 - Restrict asset editor to active theme to prevent wrong-theme uploads.

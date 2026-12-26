@@ -292,7 +292,7 @@ async def pqms_monitor():
        await done(PQMS_TARGET_TV,'played' if item_state=='PLAYED' else 'skipped' if item_state=='SKIPPED' else 'failed','pqms_monitor')
       elif state.get('current')==vid or state.get('requested')==vid or state.get('selected')==vid:
        pqms_missing_since.pop(vid,None)
-       # 5.0.0-dev.12 regression: the helper existed but was never called.
+       # 5.0.0-dev.13 regression: the helper existed but was never called.
        if state.get('current')==vid:
         await pqms_commit_if_due(state,p,row)
       else:
@@ -396,7 +396,7 @@ async def prefetch_loop():
   except asyncio.CancelledError:raise
   except Exception as exc:log.warning('Prefetch: %s',exc)
   await asyncio.sleep(max(1,settings.queue_prefetch_interval))
-app=FastAPI(version='5.0.0-dev.12',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
+app=FastAPI(version='5.0.0-dev.13',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
 BANNERS.mkdir(parents=True,exist_ok=True);app.mount("/banners",StaticFiles(directory=BANNERS),name="banners");app.mount('/static',StaticFiles(directory=B/'static'),name='static')
 @app.get('/')
 async def g():return FileResponse(B/'static/guest.html')
@@ -405,7 +405,7 @@ async def h():return FileResponse(B/'static/host.html')
 @app.get('/favicon.ico')
 async def favicon():return FileResponse(B/'static/favicon.svg',media_type='image/svg+xml')
 @app.get('/api/health')
-async def health():return {'ok':True,'version':'5.0.0-dev.12'}
+async def health():return {'ok':True,'version':'5.0.0-dev.13'}
 
 
 
@@ -541,7 +541,7 @@ def theme_config():
   values={r['key']:r['value'] for r in c.execute("SELECT key,value FROM settings_store WHERE key LIKE 'theme_%'")}
  name=values.get('theme_active','wasteland')
  if name not in THEME_NAMES:name='wasteland'
- result={'active':name,'scanlines':values.get('theme_scanlines_'+name,values.get('theme_scanlines','1'))=='1','crt':values.get('theme_crt_'+name,values.get('theme_crt','1'))=='1','scanline_opacity':max(0,min(0.35,float(values.get('theme_scanline_opacity_'+name,values.get('theme_scanline_opacity','0.12'))))),'transliterate':{t:values.get('theme_transliterate_'+t,'0')=='1' for t in THEME_NAMES}}
+ result={'active':name,'scanlines':values.get('theme_scanlines_'+name,values.get('theme_scanlines','1'))=='1','crt':values.get('theme_crt_'+name,values.get('theme_crt','1'))=='1','scanline_opacity':max(0,min(0.35,float(values.get('theme_scanline_opacity_'+name,values.get('theme_scanline_opacity','0.12'))))),'transliterate':{t:{'display':values.get('theme_transliterate_display_'+t,values.get('theme_transliterate_'+t,'0'))=='1','ui':values.get('theme_transliterate_ui_'+t,'0')=='1'} for t in THEME_NAMES}}
  result['profiles']={t:{'scanlines':values.get('theme_scanlines_'+t,values.get('theme_scanlines','1'))=='1','crt':values.get('theme_crt_'+t,values.get('theme_crt','1'))=='1','scanline_opacity':float(values.get('theme_scanline_opacity_'+t,values.get('theme_scanline_opacity','0.12')))} for t in THEME_NAMES}
  result['backgrounds']={t:f'/api/theme/asset/{t}/background?v={values.get("theme_asset_revision", "0")}' for t in THEME_NAMES if (THEME_ROOT/t/'background').is_file()}
  result['icons']={t:{k:f'/api/theme/icon/{t}/{k}?v={values.get("theme_asset_revision","0")}' for k in THEME_ICONS if (THEME_ROOT/t/'icons'/k).is_file()} for t in THEME_NAMES}
@@ -553,7 +553,7 @@ class ThemePatch(BaseModel):
  scanlines:bool=True
  crt:bool=True
  scanline_opacity:float=0.12
- transliterate:dict[str,bool]={}
+ transliterate:dict[str,dict[str,bool]]={}
 
 @app.get('/api/theme')
 async def theme_public():return theme_config()
@@ -605,8 +605,10 @@ async def theme_update(b:ThemePatch,x_admin_password:str=Header(default='')):
  au(x_admin_password)
  if b.active not in THEME_NAMES or not 0<=b.scanline_opacity<=0.35:raise HTTPException(400,'Ungültige Design-Einstellung')
  values={'theme_active':b.active,'theme_scanlines_'+b.active:'1' if b.scanlines else '0','theme_crt_'+b.active:'1' if b.crt else '0','theme_scanline_opacity_'+b.active:str(b.scanline_opacity)}
- for name,enabled in b.transliterate.items():
-  if name in THEME_NAMES:values['theme_transliterate_'+name]='1' if enabled else '0'
+ for name,roles in b.transliterate.items():
+  if name in THEME_NAMES:
+   for role in ('display','ui'):
+    if role in roles:values['theme_transliterate_'+role+'_'+name]='1' if roles[role] else '0'
  with conn() as c:
   for k,v in values.items():c.execute('INSERT INTO settings_store(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(k,v))
  await cast();return theme_config()
@@ -832,7 +834,7 @@ async def playback_debug(limit:int=200,tv:Optional[str]=None,full:bool=False,x_a
  au(x_admin_password);limit=max(1,min(limit,500));events=list(diag)
  if tv:events=[x for x in events if x.get('tv')==tv]
  if not full:events=[x for x in events if x.get('kind') not in {'PROGRESS','QUEUE_WINDOW_READY','SYNC_FOLLOWER_PROGRESS'}]
- return {'version':'5.0.0-dev.12','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
+ return {'version':'5.0.0-dev.13','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
 
 @app.delete('/api/admin/playback-debug')
 async def playback_debug_clear(x_admin_password:str=Header(default='')):

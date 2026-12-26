@@ -19,5 +19,5 @@ def test_debug_no_tv_dropdown():
 
 def test_health_version_and_favicon():
  with TestClient(app) as client:
-  assert client.get('/api/health').json()['version']=='5.0.0-dev.12'
+  assert client.get('/api/health').json()['version']=='5.0.0-dev.13'
   assert client.get('/favicon.ico').status_code==200
