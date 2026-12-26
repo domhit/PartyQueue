@@ -292,7 +292,7 @@ async def pqms_monitor():
        await done(PQMS_TARGET_TV,'played' if item_state=='PLAYED' else 'skipped' if item_state=='SKIPPED' else 'failed','pqms_monitor')
       elif state.get('current')==vid or state.get('requested')==vid or state.get('selected')==vid:
        pqms_missing_since.pop(vid,None)
-       # 5.0.0-dev.9 regression: the helper existed but was never called.
+       # 5.0.0-dev.10 regression: the helper existed but was never called.
        if state.get('current')==vid:
         await pqms_commit_if_due(state,p,row)
       else:
@@ -396,7 +396,7 @@ async def prefetch_loop():
   except asyncio.CancelledError:raise
   except Exception as exc:log.warning('Prefetch: %s',exc)
   await asyncio.sleep(max(1,settings.queue_prefetch_interval))
-app=FastAPI(version='5.0.0-dev.9',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
+app=FastAPI(version='5.0.0-dev.10',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
 BANNERS.mkdir(parents=True,exist_ok=True);app.mount("/banners",StaticFiles(directory=BANNERS),name="banners");app.mount('/static',StaticFiles(directory=B/'static'),name='static')
 @app.get('/')
 async def g():return FileResponse(B/'static/guest.html')
@@ -405,7 +405,7 @@ async def h():return FileResponse(B/'static/host.html')
 @app.get('/favicon.ico')
 async def favicon():return FileResponse(B/'static/favicon.svg',media_type='image/svg+xml')
 @app.get('/api/health')
-async def health():return {'ok':True,'version':'5.0.0-dev.9'}
+async def health():return {'ok':True,'version':'5.0.0-dev.10'}
 
 
 
@@ -533,19 +533,50 @@ async def media_config_update(b:MediaServerConfig,x_admin_password:str=Header(de
  await cast()
  return await media_config(x_admin_password)
 
-THEME_NAMES=('classic','fallout','doom','cyberpunk','vicecity')
+THEME_NAMES=('classic','wasteland','inferno','neongrid','neoncoast')
 THEME_ICONS=('logo','search','wishes','vote','hype')
 THEME_ROOT=Path(settings.data_dir)/'themes'
+LEGACY_THEME_IDS={'fallout':'wasteland','doom':'inferno','cyberpunk':'neongrid','vicecity':'neoncoast'}
+_theme_migrated=False
+
+def migrate_theme_ids():
+ global _theme_migrated
+ if _theme_migrated:return
+ with conn() as c:
+  row=c.execute("SELECT value FROM settings_store WHERE key='theme_active'").fetchone()
+  if row and row['value'] in LEGACY_THEME_IDS:
+   c.execute("UPDATE settings_store SET value=? WHERE key='theme_active'",(LEGACY_THEME_IDS[row['value']],))
+ for old,new in LEGACY_THEME_IDS.items():
+  source=THEME_ROOT/old;target=THEME_ROOT/new
+  if source.exists() and source.is_dir():
+   target.mkdir(parents=True,exist_ok=True)
+   # Do not overwrite a newer upload. Keep old folder as rollback copy.
+   import shutil
+   for file in source.rglob('*'):
+    if file.is_file():
+     dest=target/file.relative_to(source);dest.parent.mkdir(parents=True,exist_ok=True)
+     if not dest.exists():shutil.copy2(file,dest)
+ for name in THEME_NAMES:
+  folder=THEME_ROOT/name
+  old=folder/'font'
+  if old.is_file():
+   import shutil
+   for role in ('font_display','font_ui'):
+    if not (folder/role).exists():shutil.copy2(old,folder/role)
+    if (folder/'font.mime').exists() and not (folder/(role+'.mime')).exists():shutil.copy2(folder/'font.mime',folder/(role+'.mime'))
+ _theme_migrated=True
+
 
 def theme_config():
+ migrate_theme_ids()
  with conn() as c:
   values={r['key']:r['value'] for r in c.execute("SELECT key,value FROM settings_store WHERE key LIKE 'theme_%'")}
- name=values.get('theme_active','fallout')
- if name not in THEME_NAMES:name='fallout'
+ name=values.get('theme_active','wasteland')
+ if name not in THEME_NAMES:name='wasteland'
  result={'active':name,'scanlines':values.get('theme_scanlines','1')=='1','crt':values.get('theme_crt','1')=='1','scanline_opacity':max(0,min(0.35,float(values.get('theme_scanline_opacity','0.12'))))}
  result['backgrounds']={t:f'/api/theme/asset/{t}/background?v={values.get("theme_asset_revision", "0")}' for t in THEME_NAMES if (THEME_ROOT/t/'background').is_file()}
  result['icons']={t:{k:f'/api/theme/icon/{t}/{k}?v={values.get("theme_asset_revision","0")}' for k in THEME_ICONS if (THEME_ROOT/t/'icons'/k).is_file()} for t in THEME_NAMES}
- result['fonts']={t:f'/api/theme/asset/{t}/font?v={values.get("theme_asset_revision", "0")}' for t in THEME_NAMES if (THEME_ROOT/t/'font').is_file()}
+ result['fonts']={t:{k:f'/api/theme/asset/{t}/{k}?v={values.get("theme_asset_revision", "0")}' for k in ('font_display','font_ui') if (THEME_ROOT/t/k).is_file()} for t in THEME_NAMES}
  return result
 
 class ThemePatch(BaseModel):
@@ -559,7 +590,7 @@ async def theme_public():return theme_config()
 
 @app.get('/api/theme/asset/{name}/{kind}')
 async def theme_asset(name:str,kind:str):
- if name not in THEME_NAMES or kind not in ('background','font'):raise HTTPException(404)
+ if name not in THEME_NAMES or kind not in ('background','font_display','font_ui'):raise HTTPException(404)
  path=THEME_ROOT/name/kind
  if not path.is_file():raise HTTPException(404)
  from fastapi.responses import Response
@@ -611,7 +642,7 @@ async def theme_update(b:ThemePatch,x_admin_password:str=Header(default='')):
 @app.put('/api/admin/theme/asset/{name}/{kind}')
 async def theme_upload(name:str,kind:str,request:Request,x_admin_password:str=Header(default='')):
  au(x_admin_password)
- if name not in THEME_NAMES or kind not in ('background','font'):raise HTTPException(404)
+ if name not in THEME_NAMES or kind not in ('background','font_display','font_ui'):raise HTTPException(404)
  length=request.headers.get('content-length','')
  if not length.isdigit() or not 0<int(length)<=4*1024*1024:raise HTTPException(413,'Datei maximal 4 MiB')
  data=await request.body()
@@ -634,7 +665,7 @@ async def theme_upload(name:str,kind:str,request:Request,x_admin_password:str=He
 @app.delete('/api/admin/theme/asset/{name}/{kind}')
 async def theme_delete(name:str,kind:str,x_admin_password:str=Header(default='')):
  au(x_admin_password)
- if name not in THEME_NAMES or kind not in ('background','font'):raise HTTPException(404)
+ if name not in THEME_NAMES or kind not in ('background','font_display','font_ui'):raise HTTPException(404)
  for file in (THEME_ROOT/name/kind,THEME_ROOT/name/(kind+'.mime')):file.unlink(missing_ok=True)
  with conn() as c:c.execute("INSERT INTO settings_store(key,value) VALUES('theme_asset_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time_ns()),))
  await cast();return theme_config()
@@ -829,7 +860,7 @@ async def playback_debug(limit:int=200,tv:Optional[str]=None,full:bool=False,x_a
  au(x_admin_password);limit=max(1,min(limit,500));events=list(diag)
  if tv:events=[x for x in events if x.get('tv')==tv]
  if not full:events=[x for x in events if x.get('kind') not in {'PROGRESS','QUEUE_WINDOW_READY','SYNC_FOLLOWER_PROGRESS'}]
- return {'version':'5.0.0-dev.9','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
+ return {'version':'5.0.0-dev.10','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
 
 @app.delete('/api/admin/playback-debug')
 async def playback_debug_clear(x_admin_password:str=Header(default='')):

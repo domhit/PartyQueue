@@ -1,28 +1,35 @@
-## 5.0.0-dev.9 (2026-12-26)
+## 5.0.0-dev.10 (2026-12-26)
+
+- Neutral internal theme IDs and one-time SQLite/private-asset migration.
+- Separate Display/UI font uploads for every theme, with legacy font copies.
+- CSS-only cover frame, Inferno dot grid and vignette, Neon Grid red scanline menus.
+- Per-theme CRT and scanline effects without changes to playback.
+
+## 5.0.0-dev.10 (2026-12-26)
 
 - Private per-skin logo/search/wishes/vote/hype icon uploads (PNG/WebP).
-- Unified custom font on inputs/buttons/text for Fallout, DOOM and Cyberpunk.
-- Squared Pip-Boy buttons and cover frames; angular Cyberpunk inputs and status.
-- Original GTA VI-inspired Neon Coast theme without licensed game imagery or logos.
+- Unified custom font on inputs/buttons/text for Wasteland, Inferno and Neon Grid.
+- Squared Wasteland Terminal buttons and cover frames; angular Neon Grid inputs and status.
+- Original Neon Coast-inspired Neon Coast theme without licensed game imagery or logos.
 - Playback and MediaServer unchanged.
 
 ## 5.0.0-dev.8 (2026-12-25)
 
 - Central host-controlled designs for all guests, synchronized through WebSocket state.
 - Authenticated private per-theme background and font uploads in persistent data/themes.
-- Pip-Boy CRT and scanline controls, Cyberpunk yellow/cyan palette.
+- Wasteland Terminal CRT and scanline controls, Neon Grid yellow/cyan palette.
 - No bundled visual assets or third-party fonts; MediaServer unchanged.
 
 ## 5.0.0-dev.7 (2026-12-25)
 
-- Rich illustrated Pip-Boy, Inferno and Cyberpunk hero treatments and decorative panels.
-- Default theme now Pip-Boy on new browsers; Classic remains available.
+- Rich illustrated Wasteland Terminal, Inferno and Neon Grid hero treatments and decorative panels.
+- Default theme now Wasteland Terminal on new browsers; Classic remains available.
 - Party hat removed from guest branding. Browser-local theme selection retained.
 - Theme artwork generated with Microsoft Copilot.
 
 ## 5.0.0-dev.6 (2026-12-25)
 
-- Optional Wasteland/Pip-Boy and Inferno/DOOM inspired skins for guest and host pages.
+- Optional Wasteland/Wasteland Terminal and Inferno/Inferno inspired skins for guest and host pages.
 - Browser-local theme selection; Classic default, no backend or HLS changes.
 
 ## 5.0.0-dev.5 (2026-12-25)
