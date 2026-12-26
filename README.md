@@ -1,4 +1,4 @@
-# PartyQueue 5.1.0
+# PartyQueue 5.1.1-dev.1
 
 **Standalone-Musikvideo-Jukebox** für Partys mit gemeinsamem HLS-Stream, Musikwünschen, Voting, Hype und fünf zentral verwalteten Designs. PartyQueue benötigt **kein SmartTube**. Das Wiedergabe-Backend ist der separat betriebene **PartyQueue MediaServer 0.4.9**.
 
@@ -32,7 +32,7 @@ Pro Design verfügbar:
 
 - Eigenes Hintergrundbild (PNG/JPEG/WebP, maximal **4 MiB**).
 - Getrennte **Display-** und **UI-Schriftarten** (WOFF2/TTF/OTF, jeweils maximal **4 MiB**), mit unabhängig schaltbarer Umlaut-Umschreibung (`ä → ae`, `ö → oe`, `ü → ue`, `ß → ss`). Die Umschreibung betrifft nur die Anzeige.
-- Fünf Icons (Logo, Suche, Wünsche, Vote, Hype), PNG/WebP, jeweils maximal **1 MiB**.
+- Acht Icon-Slots (Logo, Suche-Button, Wünsche-Bereich, Vote, Hype sowie die Bereichsüberschriften Teilnehmen, Läuft gerade und Song suchen), PNG/WebP, jeweils maximal **1 MiB**. Bereichsicons werden größer als Buttonicons angezeigt; ohne Upload bleiben die bisherigen Überschriftensymbole erhalten.
 - Individuelle Einstellungen für Scanlines, CRT-Rahmen und Intensität.
 
 Designressourcen werden ausschließlich unter `DATA_DIR/themes/` im privaten persistenten Volume gespeichert, **nicht im Git-Repository**. Die Ressourcen werden den Gästen der Instanz angezeigt; lade daher nur Inhalte hoch, für die du entsprechende Nutzungsrechte hast. Keine fremden Fonts, Spielgrafiken oder Logos sind im Release enthalten. Die Titelanzeige entfernt typische Zusätze wie `(Official Video)` und `[HD Upgrade]`, ohne die Originaltitel in SQLite zu ändern.

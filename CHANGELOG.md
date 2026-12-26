@@ -1,3 +1,10 @@
+## 5.1.1-dev.1 (2026-12-26)
+
+- Private Icon-Slots für Teilnehmen, Läuft gerade und Song suchen ergänzt.
+- Wünsche-Icon ersetzt die Clipboard-Darstellung statt zusätzlich zum Skin-Dekor zu erscheinen.
+- Bereichsüberschriften verwenden größere Icons; bestehende Button-Icons bleiben unverändert.
+- MediaServer und Playback-Logik unverändert.
+
 # Changelog
 
 ## 5.1.0 (2026-12-26)
