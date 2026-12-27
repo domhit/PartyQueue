@@ -1,4 +1,4 @@
-# PartyQueue 5.1.1-dev.1
+# PartyQueue 5.1.1-dev.2
 
 **Standalone-Musikvideo-Jukebox** für Partys mit gemeinsamem HLS-Stream, Musikwünschen, Voting, Hype und fünf zentral verwalteten Designs. PartyQueue benötigt **kein SmartTube**. Das Wiedergabe-Backend ist der separat betriebene **PartyQueue MediaServer 0.4.9**.
 

@@ -19,5 +19,5 @@ def test_short_base_playlist_is_bounded(tmp_path,monkeypatch,size):
   second=main.ensure_queue_candidates('pqms',20)
   assert len(second)==size
  with conn() as c:
-  assert c.execute('SELECT count(*) FROM base_play_history').fetchone()[0]==size
+  assert c.execute('SELECT count(*) FROM base_play_history').fetchone()[0]==0
   assert c.execute('SELECT count(*) FROM queue').fetchone()[0]==size

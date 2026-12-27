@@ -92,7 +92,7 @@ $('#createPartyForm').addEventListener('submit',async e=>{
 $('#newParty').onclick=()=>createParty(false);$('#cloneParty').onclick=()=>createParty(true);$('#closeParty').onclick=async()=>{if(!st?.party)return;if(!confirm(`Party „${st.party.name}“ wirklich abschließen? Offene Wünsche werden als cancelled archiviert.`))return;try{await api('/api/admin/party/close',{method:'POST'});partyId=null;toast('Party abgeschlossen',true);loadArchive()}catch(e){toast(e.message)}};
 $('#login').onclick=()=>api('/api/admin/login',{method:'POST',body:J({password:$('#pw').value})}).then(()=>{sessionStorage.pw=$('#pw').value;$('#panel').className='';loadArchive();async function bannerApi(method,file=null){let headers={'x-admin-password':$('#pw').value},body;if(file){body=new FormData();body.append('banner',file)}let r=await fetch('/api/admin/party/banner',{method,headers,body}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.detail||'Fehler');return j}
 $('#uploadPartyBanner').onclick=async()=>{let file=$('#partyBanner').files[0];if(!file)return toast('Bitte zuerst ein Banner auswählen');try{await bannerApi('POST',file);$('#partyBanner').value='';toast('Partybanner gespeichert',true)}catch(e){toast(e.message)}};$('#deletePartyBanner').onclick=async()=>{if(!confirm('Partybanner löschen?'))return;try{await bannerApi('DELETE');toast('Partybanner gelöscht',true)}catch(e){toast(e.message)}};
-initTabs();toast('Angemeldet',true)}).catch(e=>toast(e.message));
+initTabs();loadRequestHistory();toast('Angemeldet',true)}).catch(e=>toast(e.message));
 ['partyName','partyPlaylist','playlistEnabled','limit','repeat'].forEach(id=>$('#'+id).oninput=()=>dirty=true);
 $('#saveParty').onclick=()=>api('/api/admin/party',{method:'PATCH',body:J({name:$('#partyName').value,playlist_id:+$('#partyPlaylist').value,playlist_enabled:$('#playlistEnabled').checked,request_limit:+$('#limit').value,repeat_window:+$('#repeat').value})}).then(()=>{dirty=false;toast('Party gespeichert',true)}).catch(e=>toast(e.message));
 $('#toggleLock').onclick=()=>api('/api/admin/party',{method:'PATCH',body:J({queue_locked:!st.party.queue_locked})});$('#tv').onchange=()=>draw(st);$('#start').onclick=()=>api('/api/admin/start',{method:'POST',body:J({target_tv:$('#tv').value})}).catch(e=>toast(e.message));$('#skip').onclick=()=>api('/api/admin/skip',{method:'POST',body:J({target_tv:$('#tv').value})});
@@ -205,3 +205,29 @@ setTimeout(()=>loadCookieStatus(true),2000);
   if(heading && info.version)heading.textContent=heading.textContent.replace(/V(?:\d+\.\d+\.\d+|…)/i,'V'+info.version);
  }catch(e){console.warn('Version konnte nicht geladen werden')}
 })();
+
+// Archived guest requests are separate from the mixed base-playlist recap.
+let requestHistoryRows=[];
+async function loadRequestHistory(){
+ try{
+  const parties=await api('/api/admin/parties'),select=$('#requestHistoryParty'),previous=select.value;
+  select.innerHTML='<option value="">Alle Partys</option>'+parties.map(p=>`<option value="${p.id}">${esc(p.name)} (${localDate(p.started_at)})</option>`).join('');
+  select.value=previous;
+  requestHistoryRows=await api('/api/admin/request-history'+(select.value?'?party_id='+encodeURIComponent(select.value):''));
+  renderRequestHistory();
+ }catch(e){toast(e.message)}
+}
+function renderRequestHistory(){
+ const term=$('#requestHistoryFilter').value.toLowerCase().trim();
+ const rows=requestHistoryRows.filter(r=>!term||[r.title,r.channel,r.requested_by,r.party_name].join(' ').toLowerCase().includes(term));
+ $('#requestHistorySummary').textContent=`${rows.length} Wünsche · Ziel: ${st?.playlists.find(p=>p.id==editorId)?.name||'keine Playlist'}`;
+ $('#requestHistoryRows').innerHTML=rows.length?rows.map(r=>`<div class="queue-item"><input type="checkbox" data-request-history="${r.id}" aria-label="${esc(r.title)} auswählen"><img src="${esc(r.thumbnail)}" alt=""><div><b>${esc(window.PQDisplayText(r.title,true))}</b><div class="muted">${esc(r.requested_by)} · ${esc(r.party_name)} · ${localDate(r.created_at)}</div><a href="https://www.youtube.com/watch?v=${encodeURIComponent(r.video_id)}" target="_blank" rel="noopener">YouTube</a></div></div>`).join(''):'Keine passenden Wünsche';
+}
+$('#requestHistoryParty').onchange=loadRequestHistory;
+$('#requestHistoryFilter').oninput=renderRequestHistory;
+$('#requestHistoryLoad').onclick=loadRequestHistory;
+$('#requestHistoryImport').onclick=async()=>{
+ const ids=[...document.querySelectorAll('[data-request-history]:checked')].map(x=>+x.dataset.requestHistory);
+ if(!ids.length||!editorId)return toast('Wünsche und Zielplaylist auswählen');
+ try{const r=await api('/api/admin/request-history/import',{method:'POST',body:J({playlist_id:+editorId,queue_ids:ids})});toast(`${r.added} übernommen, ${r.duplicates} bereits vorhanden`,true);await loadEditor();await loadRequestHistory()}catch(e){toast(e.message)}
+};

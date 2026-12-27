@@ -102,6 +102,53 @@ async def cast():
  for w in dead:clients.discard(w)
 def select_queue_candidates(c,p,queue_tv,count=1,exclude_video_id=''):
  return [dict(r) for r in c.execute("SELECT * FROM queue WHERE party_id=? AND target_tv=? AND status='queued' AND video_id<>? ORDER BY admin_priority DESC,CASE WHEN source='base' THEN 1 ELSE 0 END,CASE WHEN ?=1 THEN votes END DESC,position,id LIMIT ?",(p['id'],queue_tv,exclude_video_id,p['upvote_sort'],count))]
+def shuffle_available(c,p,tv,excluded):
+    """Reserve only unplayed titles in the current persistent shuffle cycle."""
+    pid=p['playlist_id']; party_id=p['id']
+    items=[dict(r) for r in c.execute('SELECT * FROM playlist_items WHERE playlist_id=? AND enabled=1 ORDER BY position,id',(pid,))]
+    if not items:return []
+    row=c.execute('SELECT playlist_id,cycle FROM base_shuffle_state WHERE party_id=?',(party_id,)).fetchone()
+    if not row or row['playlist_id']!=pid:
+        c.execute('INSERT INTO base_shuffle_state(party_id,playlist_id,cycle) VALUES(?,?,1) ON CONFLICT(party_id) DO UPDATE SET playlist_id=excluded.playlist_id,cycle=1',(party_id,pid))
+        cycle=1
+    else:cycle=row['cycle']
+    played={r['video_id'] for r in c.execute('SELECT video_id FROM base_shuffle_played WHERE party_id=? AND playlist_id=? AND cycle=?',(party_id,pid,cycle))}
+    all_ids={x['video_id'] for x in items}
+    if all_ids.issubset(played):
+        cycle+=1
+        c.execute('UPDATE base_shuffle_state SET cycle=? WHERE party_id=?',(cycle,party_id))
+        played=set()
+        debug_event('BASE_SHUFFLE_NEW_CYCLE',tv,party_id=party_id,playlist_id=pid,cycle=cycle)
+    reserved={r['video_id'] for r in c.execute("SELECT video_id FROM queue WHERE party_id=? AND target_tv=? AND status IN ('queued','playing')",(party_id,tv))}
+    candidates=[x for x in items if x['video_id'] not in played and x['video_id'] not in excluded and x['video_id'] not in reserved]
+    random.shuffle(candidates)
+    return candidates
+
+def shuffle_mark_played(c,p,tv,video_id):
+    if not p.get('playlist_id') or not video_id:return
+    if not c.execute('SELECT 1 FROM playlist_items WHERE playlist_id=? AND enabled=1 AND video_id=?',(p['playlist_id'],video_id)).fetchone():return
+    row=c.execute('SELECT cycle,playlist_id FROM base_shuffle_state WHERE party_id=?',(p['id'],)).fetchone()
+    if not row or row['playlist_id']!=p['playlist_id']:
+        c.execute('INSERT INTO base_shuffle_state(party_id,playlist_id,cycle) VALUES(?,?,1) ON CONFLICT(party_id) DO UPDATE SET playlist_id=excluded.playlist_id,cycle=1',(p['id'],p['playlist_id']))
+        cycle=1
+    else:cycle=row['cycle']
+    c.execute('INSERT OR IGNORE INTO base_shuffle_played(party_id,playlist_id,cycle,video_id) VALUES(?,?,?,?)',(p['id'],p['playlist_id'],cycle,video_id))
+    # A guest request may have superseded a prepared base candidate.
+    c.execute("DELETE FROM queue WHERE party_id=? AND target_tv=? AND status='queued' AND source='base' AND video_id=?",(p['id'],tv,video_id))
+    debug_event('BASE_SHUFFLE_PLAYED',tv,party_id=p['id'],video_id=video_id,cycle=cycle)
+
+def choose_ready_candidate(candidates,states,tv,full_only=True):
+    ready={'READY_FULL'} if full_only else {'READY_FULL','READY_PARTIAL'}
+    if not candidates:return None
+    first=candidates[0]
+    if states.get(first['video_id'],{}).get('state') in ready:return first
+    fallback=next((r for r in candidates if states.get(r['video_id'],{}).get('state') in ready),None)
+    # Protect a waiting guest request from being overtaken by base filler.
+    if first.get('source')=='request' and fallback and fallback.get('source')=='base':
+        debug_event('PQMS_REQUEST_WAITING',tv,video_id=first['video_id'],state=states.get(first['video_id'],{}).get('state'),ready_base=fallback['video_id'])
+        return None
+    return fallback
+
 def ensure_queue_candidates(queue_tv,count=2):
  p=party()
  if not p:return []
@@ -113,11 +160,9 @@ def ensure_queue_candidates(queue_tv,count=2):
   # A short playlist must never cause an unbounded retry loop.
   if len(rows)<count and p['playlist_enabled'] and p['playlist_id']:
    excluded={playing_video_id}|{r['video_id'] for r in rows}
-   available=[dict(r) for r in c.execute("SELECT * FROM playlist_items WHERE playlist_id=? AND enabled=1 ORDER BY position,id",(p['playlist_id'],)) if r['video_id'] not in excluded]
-   random.shuffle(available)
+   available=shuffle_available(c,p,queue_tv,excluded)
    for b in available[:count-len(rows)]:
     k=c.execute("INSERT INTO queue(video_id,title,channel,thumbnail,duration_seconds,requested_by,target_tv,position,source,status,party_id,playlist_id) VALUES(?,?,?,?,?,'Grundplaylist',?,0,'base','queued',?,?)",(b['video_id'],b['title'],b['channel'],b['thumbnail'],b['duration_seconds'],queue_tv,p['id'],p['playlist_id']))
-    c.execute('INSERT INTO base_play_history(target_tv,playlist_item_id,party_id) VALUES(?,?,?)',(queue_tv,b['id'],p['id']))
     row=dict(c.execute('SELECT * FROM queue WHERE id=?',(k.lastrowid,)).fetchone());rows.append(row)
     debug_event('BASE_PREFETCH_CANDIDATE_CREATED',queue_tv,queue_id=row['id'],video_id=row['video_id'],title=row['title'])
   return rows
@@ -224,12 +269,13 @@ async def pqms_commit_if_due(status, p, row):
   debug_event('PQMS_NEXT_COMMIT_WINDOW','pqms',current=row['video_id'],remaining=round(remaining,2),duration=duration,position=position)
  candidates=ensure_queue_candidates('pqms',20)
  states=status.get('items',{})
- selected=next((r for r in candidates if states.get(r['video_id'],{}).get('state')=='READY_FULL'),None)
+ selected=choose_ready_candidate(candidates,states,'pqms')
  if not selected:
   if key not in pqms_commit_no_ready_logged:
    pqms_commit_no_ready_logged.add(key)
    debug_event('PQMS_NEXT_COMMIT_NO_READY','pqms',current=row['video_id'],candidates=len(candidates))
   return
+ debug_event('PQMS_SELECTION_DECISION','pqms',selected=selected['video_id'],source=selected.get('source'),candidates=[{'id':r['id'],'source':r.get('source'),'state':states.get(r['video_id'],{}).get('state')} for r in candidates[:20]])
  try:
   await pqms_request('/api/next/commit',{'current':row['video_id'],'next':selected['video_id']})
   next_commit={'party_id':p['id'],'current':row['video_id'],'queue_id':selected['id'],'next':selected['video_id']}
@@ -253,6 +299,7 @@ async def pqms_reconcile_current(status, p):
   if existing and existing['video_id']!=next_commit['current']:return False
   if existing:
    c.execute("UPDATE queue SET status='played',finished_at=CURRENT_TIMESTAMP WHERE id=? AND status='playing'",(existing['id'],))
+   shuffle_mark_played(c,p,'pqms',existing['video_id'])
   updated=c.execute("UPDATE queue SET status='playing',started_at=CURRENT_TIMESTAMP WHERE id=? AND status='queued'",(successor['id'],)).rowcount
  if not updated:return False
  next_commit=None
@@ -324,10 +371,10 @@ async def play(x):
   debug_event('PQMS_PLAY_FAILED','pqms',error=repr(exc))
   raise
 def base(c,p,tv):
- if not p['playlist_enabled'] or not p['playlist_id']:return None
- a=[dict(r) for r in c.execute('SELECT * FROM playlist_items WHERE playlist_id=? AND enabled=1',(p['playlist_id'],))]
- if not a:return None
- used=[r['playlist_item_id'] for r in c.execute('SELECT playlist_item_id FROM base_play_history WHERE party_id=? AND target_tv=? ORDER BY id DESC LIMIT ?',(p['id'],tv,settings.base_playlist_recent_exclude))];x=random.choice([z for z in a if z['id'] not in used]or a);c.execute('INSERT INTO base_play_history(target_tv,playlist_item_id,party_id) VALUES(?,?,?)',(tv,x['id'],p['id']));return x
+    if not p['playlist_enabled'] or not p['playlist_id']:return None
+    available=shuffle_available(c,p,tv,set())
+    return available[0] if available else None
+
 async def nxt(tv):
  if party_transitioning:return False
  p=party();tv=tvok(tv,p);debug_event('NEXT_ENTER',tv,party_id=p['id']);l=locks.setdefault(tv,asyncio.Lock())
@@ -338,7 +385,8 @@ async def nxt(tv):
    if pqms_enabled(tv):
     candidates=select_queue_candidates(c,p,tv,200)
     states=pqms_snapshot.get('items',{})
-    selected=[r for r in candidates if states.get(r['video_id'],{}).get('state') in ('READY_PARTIAL','READY_FULL')][:1]
+    chosen=choose_ready_candidate(candidates,states,tv,full_only=False)
+    selected=[chosen] if chosen else []
     if not selected:
      debug_event('PQMS_WAIT_FOR_READY',tv,candidates=len(candidates))
      return False
@@ -362,6 +410,7 @@ async def done(tv,st='played',reason='unspecified'):
  with conn() as c:
   current=c.execute("SELECT id,video_id,title,duration_seconds,started_at FROM queue WHERE party_id=? AND target_tv=? AND status='playing'",(p['id'],tv)).fetchone()
   n=c.execute("UPDATE queue SET status=?,finished_at=CURRENT_TIMESTAMP WHERE party_id=? AND target_tv=? AND status='playing'",(st,p['id'],tv)).rowcount
+  if n and st=='played' and current:shuffle_mark_played(c,p,tv,current['video_id'])
  debug_event('DONE',tv,reason=reason,result_status=st,updated=n,queue_id=current['id'] if current else None,video_id=current['video_id'] if current else None,title=current['title'] if current else None,duration=current['duration_seconds'] if current else None)
  if n:
   arm_start_guard(tv,'done_'+reason)
@@ -396,7 +445,7 @@ async def prefetch_loop():
   except asyncio.CancelledError:raise
   except Exception as exc:log.warning('Prefetch: %s',exc)
   await asyncio.sleep(max(1,settings.queue_prefetch_interval))
-app=FastAPI(version='5.1.1-dev.1',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
+app=FastAPI(version='5.1.1-dev.2',lifespan=life);B=Path(__file__).parent;BANNERS = Path(settings.data_dir) / 'banners'
 BANNERS.mkdir(parents=True,exist_ok=True);app.mount("/banners",StaticFiles(directory=BANNERS),name="banners");app.mount('/static',StaticFiles(directory=B/'static'),name='static')
 @app.get('/')
 async def g():return FileResponse(B/'static/guest.html')
@@ -405,7 +454,7 @@ async def h():return FileResponse(B/'static/host.html')
 @app.get('/favicon.ico')
 async def favicon():return FileResponse(B/'static/favicon.svg',media_type='image/svg+xml')
 @app.get('/api/health')
-async def health():return {'ok':True,'version':'5.1.1-dev.1'}
+async def health():return {'ok':True,'version':'5.1.1-dev.2'}
 
 
 
@@ -427,11 +476,19 @@ async def add(b:Add):
  if p['queue_locked']:raise HTTPException(423,'Musikwünsche sind gesperrt')
  tv=tvok(b.target_tv,p);d=await metadata(b.video_id,b.url)
  with conn() as c:
-  if c.execute("SELECT 1 FROM queue WHERE party_id=? AND target_tv=? AND video_id=? AND status IN ('queued','playing')",(p['id'],tv,d['video_id'])).fetchone():raise HTTPException(409,'Titel bereits eingeplant')
+  existing=c.execute("SELECT id,source,status FROM queue WHERE party_id=? AND target_tv=? AND video_id=? AND status IN ('queued','playing')",(p['id'],tv,d['video_id'])).fetchone()
+  if existing and not (existing['source']=='base' and existing['status']=='queued'):raise HTTPException(409,'Titel bereits eingeplant')
   if p['repeat_window'] and c.execute("SELECT 1 FROM (SELECT video_id FROM queue WHERE party_id=? AND target_tv=? AND status IN ('played','skipped') ORDER BY finished_at DESC LIMIT ?) WHERE video_id=?",(p['id'],tv,p['repeat_window'],d['video_id'])).fetchone():raise HTTPException(409,'Titel lief vor Kurzem bereits')
   if p['request_limit'] and c.execute("SELECT COUNT(*) n FROM queue WHERE party_id=? AND guest_id=? AND status='queued'",(p['id'],b.guest_id)).fetchone()['n']>=p['request_limit']:raise HTTPException(429,f'Maximal {p["request_limit"]} offene Wünsche')
-  pos=c.execute("SELECT COALESCE(MAX(position),0)+1 n FROM queue WHERE party_id=? AND target_tv=? AND status='queued'",(p['id'],tv)).fetchone()['n'];r=c.execute('INSERT INTO queue(video_id,title,channel,thumbnail,duration_seconds,requested_by,guest_id,target_tv,position,party_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(d['video_id'],d['title'],d['channel'],d['thumbnail'],d['duration_seconds'],b.requested_by,b.guest_id,tv,pos,p['id']))
- await cast();await nxt(tv);asyncio.create_task(prefetch_party_queue());return {'id':r.lastrowid,'position':pos}
+  pos=c.execute("SELECT COALESCE(MAX(position),0)+1 n FROM queue WHERE party_id=? AND target_tv=? AND status='queued'",(p['id'],tv)).fetchone()['n']
+  if existing:
+   c.execute("UPDATE queue SET source='request',requested_by=?,guest_id=?,title=?,channel=?,thumbnail=?,duration_seconds=?,position=? WHERE id=?",(b.requested_by,b.guest_id,d['title'],d['channel'],d['thumbnail'],d['duration_seconds'],pos,existing['id']))
+   qid=existing['id']
+   debug_event('BASE_PROMOTED_TO_REQUEST',tv,queue_id=qid,video_id=d['video_id'])
+  else:
+   r=c.execute('INSERT INTO queue(video_id,title,channel,thumbnail,duration_seconds,requested_by,guest_id,target_tv,position,party_id) VALUES(?,?,?,?,?,?,?,?,?,?)',(d['video_id'],d['title'],d['channel'],d['thumbnail'],d['duration_seconds'],b.requested_by,b.guest_id,tv,pos,p['id']))
+   qid=r.lastrowid
+ await cast();await nxt(tv);asyncio.create_task(prefetch_party_queue());return {'id':qid,'position':pos}
 @app.post('/api/queue/{qid}/vote')
 async def vote(qid:int,b:Vote):
  with conn() as c:
@@ -834,7 +891,7 @@ async def playback_debug(limit:int=200,tv:Optional[str]=None,full:bool=False,x_a
  au(x_admin_password);limit=max(1,min(limit,500));events=list(diag)
  if tv:events=[x for x in events if x.get('tv')==tv]
  if not full:events=[x for x in events if x.get('kind') not in {'PROGRESS','QUEUE_WINDOW_READY','SYNC_FOLLOWER_PROGRESS'}]
- return {'version':'5.1.1-dev.1','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
+ return {'version':'5.1.1-dev.2','generated_at':datetime.now(ZoneInfo(settings.tz)).isoformat(timespec='seconds'),'devices':current_diag(),'events':events[-limit:]}
 
 @app.delete('/api/admin/playback-debug')
 async def playback_debug_clear(x_admin_password:str=Header(default='')):
@@ -883,6 +940,34 @@ async def pladd(b:PlaylistAdd,x_admin_password:str=Header(default='')):
  else:d=await metadata(b.video_id,b.url);src='manual'
  with conn() as c:pos=c.execute('SELECT COALESCE(MAX(position),0)+1 n FROM playlist_items WHERE playlist_id=?',(b.playlist_id,)).fetchone()['n'];c.execute('INSERT OR IGNORE INTO playlist_items(playlist_id,video_id,title,channel,thumbnail,duration_seconds,position,added_from) VALUES(?,?,?,?,?,?,?,?)',(b.playlist_id,d['video_id'],d['title'],d['channel'],d['thumbnail'],d['duration_seconds'],pos,src))
  await cast();return {'ok':True}
+@app.get('/api/admin/request-history')
+async def request_history(party_id:Optional[int]=None,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ with conn() as c:
+  sql="SELECT q.id,q.party_id,p.name party_name,q.video_id,q.title,q.channel,q.thumbnail,q.duration_seconds,q.requested_by,q.created_at,q.started_at,q.status FROM queue q JOIN parties p ON p.id=q.party_id WHERE q.source='request' AND q.status IN ('played','skipped')"
+  params=[]
+  if party_id is not None:sql+=' AND q.party_id=?';params.append(party_id)
+  return [dict(r) for r in c.execute(sql+' ORDER BY q.created_at DESC,q.id DESC LIMIT 2000',params)]
+class RequestHistoryImport(BaseModel):
+ playlist_id:int
+ queue_ids:list[int]
+@app.post('/api/admin/request-history/import')
+async def request_history_import(b:RequestHistoryImport,x_admin_password:str=Header(default='')):
+ au(x_admin_password)
+ ids=list(dict.fromkeys(b.queue_ids))
+ if not ids or len(ids)>500:raise HTTPException(400,'1 bis 500 Wünsche auswählen')
+ with conn() as c:
+  if not c.execute('SELECT 1 FROM playlists WHERE id=?',(b.playlist_id,)).fetchone():raise HTTPException(404,'Playlist nicht gefunden')
+  ph=','.join('?' for _ in ids)
+  rows=[dict(r) for r in c.execute(f"SELECT * FROM queue WHERE id IN ({ph}) AND source='request' AND status IN ('played','skipped')",ids)]
+  if len(rows)!=len(ids):raise HTTPException(409,'Wunschhistorie hat sich geändert')
+  pos=c.execute('SELECT COALESCE(MAX(position),0) n FROM playlist_items WHERE playlist_id=?',(b.playlist_id,)).fetchone()['n']
+  added=0
+  for r in rows:
+   pos+=1
+   added+=c.execute("INSERT OR IGNORE INTO playlist_items(playlist_id,video_id,title,channel,thumbnail,duration_seconds,position,added_from) VALUES(?,?,?,?,?,?,?,'request_history')",(b.playlist_id,r['video_id'],r['title'],r['channel'],r['thumbnail'],r['duration_seconds'],pos)).rowcount
+ await cast()
+ return {'added':added,'duplicates':len(rows)-added}
 @app.post('/api/admin/playlists/import')
 async def plimport(b:PlaylistImport,x_admin_password:str=Header(default='')):
  au(x_admin_password);a=await playlist(b.playlist);n=0
@@ -976,7 +1061,7 @@ def recap_html(p,rows):
   d=local_time(r.get('started_at') or r.get('created_at'));clock=d.strftime('%H:%M') if d else '–';source='Wunsch' if r['source']=='request' else 'Grundplaylist';status='übersprungen' if r['status']=='skipped' else 'gespielt';who=r.get('requested_by') if r['source']=='request' else 'Grundplaylist'
   tracks.append(f'<article class="track"><div class="number">{i}</div><div class="time">{clock}</div><img src="{safe(r.get("thumbnail"))}" alt=""><div><h3>{safe(r["title"])}</h3><p>{safe(r.get("channel"))}</p><div class="meta"><span>👤 {safe(who)}</span><span>👍 {int(r.get("votes") or 0)}</span><span>🎶 {source}</span><span>🔥 {int(r.get('hypes') or 0)}</span><span>{status}</span></div></div><a href="https://www.youtube.com/watch?v={safe(r["video_id"])}" target="_blank" rel="noopener">YouTube ↗</a></article>')
  ranking=''.join(f'<li><span>{safe(n)}</span><strong>{v}</strong></li>' for n,v in sorted(requesters.items(),key=lambda x:(-x[1],x[0]))[:10]) or '<li><span>Keine Wünsche</span><strong>0</strong></li>'
- return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe(p['name'])} – Party Recap</title><style>:root{{--card:#141b2d;--line:#283653;--text:#f8fafc;--muted:#9ca9bf;--blue:#38bdf8}}*{{box-sizing:border-box}}body{{margin:0;background:radial-gradient(circle at top,#18264a,#090d18 38%);color:var(--text);font-family:system-ui}}main{{max-width:980px;margin:auto;padding:32px 18px 70px}}.hero{{text-align:center;padding:42px 22px;background:linear-gradient(135deg,#172554dd,#3b0764cc);border:1px solid #4c5c88;border-radius:28px}}h1{{font-size:clamp(38px,7vw,72px);margin:8px 0}}.hero p{{line-height:1.65;font-size:19px}}.stats{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}}.stat,.records>div,.panel{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}}.stat strong,.stat small,.records span,.records strong,.records small{{display:block}}.stat strong{{font-size:25px;margin:7px 0}}small,p{{color:var(--muted)}}.records{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}}.panel{{margin-top:20px}}.track{{display:grid;grid-template-columns:34px 48px 72px 1fr auto;gap:10px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}}.track img{{width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:9px}}.track h3,.track p{{margin:0}}.number,.time,a{{color:var(--blue);font-weight:700}}.meta{{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px}}.meta span{{background:#1f2937;padding:4px 8px;border-radius:99px}}.ranking{{list-style:none;padding:0}}.ranking li{{display:flex;justify-content:space-between;padding:10px;border-top:1px solid var(--line)}}footer{{text-align:center;color:var(--muted);margin-top:34px}}@media(max-width:700px){{.stats{{grid-template-columns:repeat(2,1fr)}}.records{{grid-template-columns:1fr}}.track{{grid-template-columns:30px 42px 1fr}}.track img{{display:none}}.track>a{{grid-column:3}}}}@media print{{body{{background:white;color:#111}}.hero,.stat,.records>div,.panel{{background:white;color:#111}}}}</style></head><body><main><header class="hero"><div style="font-size:52px">🎉</div><h1>{safe(p['name'])}</h1><p>Hier ist die Playlist unserer <strong>{safe(p['name'])}</strong> vom <strong>{date_text}</strong>.<br>Losgelegt haben wir um <strong>{start_text}</strong> und <strong>{duration_text(seconds)}</strong> durchgehalten.<br>Danke für den schönen Abend! 🍻🎵</p></header><div class="stats">{cards_html}</div>{records}<section class="panel"><h2>🏅 Wunschgeber-Ranking</h2><ol class="ranking">{ranking}</ol></section><section class="panel"><h2>🎶 Unsere Playlist</h2>{''.join(tracks) if tracks else '<p>Keine gespielten Titel vorhanden.</p>'}</section><footer>Erstellt mit PartyQueue · Party Recap V5.1.1-dev.1</footer></main></body></html>"""
+ return f"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe(p['name'])} – Party Recap</title><style>:root{{--card:#141b2d;--line:#283653;--text:#f8fafc;--muted:#9ca9bf;--blue:#38bdf8}}*{{box-sizing:border-box}}body{{margin:0;background:radial-gradient(circle at top,#18264a,#090d18 38%);color:var(--text);font-family:system-ui}}main{{max-width:980px;margin:auto;padding:32px 18px 70px}}.hero{{text-align:center;padding:42px 22px;background:linear-gradient(135deg,#172554dd,#3b0764cc);border:1px solid #4c5c88;border-radius:28px}}h1{{font-size:clamp(38px,7vw,72px);margin:8px 0}}.hero p{{line-height:1.65;font-size:19px}}.stats{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}}.stat,.records>div,.panel{{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}}.stat strong,.stat small,.records span,.records strong,.records small{{display:block}}.stat strong{{font-size:25px;margin:7px 0}}small,p{{color:var(--muted)}}.records{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}}.panel{{margin-top:20px}}.track{{display:grid;grid-template-columns:34px 48px 72px 1fr auto;gap:10px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}}.track img{{width:72px;aspect-ratio:16/9;object-fit:cover;border-radius:9px}}.track h3,.track p{{margin:0}}.number,.time,a{{color:var(--blue);font-weight:700}}.meta{{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px}}.meta span{{background:#1f2937;padding:4px 8px;border-radius:99px}}.ranking{{list-style:none;padding:0}}.ranking li{{display:flex;justify-content:space-between;padding:10px;border-top:1px solid var(--line)}}footer{{text-align:center;color:var(--muted);margin-top:34px}}@media(max-width:700px){{.stats{{grid-template-columns:repeat(2,1fr)}}.records{{grid-template-columns:1fr}}.track{{grid-template-columns:30px 42px 1fr}}.track img{{display:none}}.track>a{{grid-column:3}}}}@media print{{body{{background:white;color:#111}}.hero,.stat,.records>div,.panel{{background:white;color:#111}}}}</style></head><body><main><header class="hero"><div style="font-size:52px">🎉</div><h1>{safe(p['name'])}</h1><p>Hier ist die Playlist unserer <strong>{safe(p['name'])}</strong> vom <strong>{date_text}</strong>.<br>Losgelegt haben wir um <strong>{start_text}</strong> und <strong>{duration_text(seconds)}</strong> durchgehalten.<br>Danke für den schönen Abend! 🍻🎵</p></header><div class="stats">{cards_html}</div>{records}<section class="panel"><h2>🏅 Wunschgeber-Ranking</h2><ol class="ranking">{ranking}</ol></section><section class="panel"><h2>🎶 Unsere Playlist</h2>{''.join(tracks) if tracks else '<p>Keine gespielten Titel vorhanden.</p>'}</section><footer>Erstellt mit PartyQueue · Party Recap V5.1.1-dev.2</footer></main></body></html>"""
 
 def recap_pdf(p,rows):
  out=io.BytesIO();doc=SimpleDocTemplate(out,pagesize=A4,rightMargin=16*mm,leftMargin=16*mm,topMargin=15*mm,bottomMargin=15*mm,title=f"{p['name']} - Party Recap",author='PartyQueue')
@@ -996,7 +1081,7 @@ def recap_pdf(p,rows):
  for i,r in enumerate(rows,1):
   d=local_time(r.get('started_at') or r.get('created_at'));clock=d.strftime('%H:%M') if d else '-';who=r.get('requested_by') if r['source']=='request' else 'Grundplaylist';status='uebersprungen' if r['status']=='skipped' else 'gespielt';tracks.append([str(i),clock,Paragraph(f"<b>{xml_escape(r['title'])}</b><br/><font color='#64748b'>{xml_escape(r.get('channel') or '')} - {status} - Hype {int(r.get('hypes') or 0)}</font>",styles['Song']),Paragraph(xml_escape(who or ''),styles['Small']),str(int(r.get('votes') or 0))])
  tt=Table(tracks,colWidths=[10*mm,16*mm,81*mm,37*mm,16*mm],repeatRows=1);tt.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#172554')),('TEXTCOLOR',(0,0),(-1,0),colors.white),('FONTNAME',(0,0),(-1,0),'Helvetica-Bold'),('FONTSIZE',(0,0),(-1,0),8),('GRID',(0,0),(-1,-1),0.3,colors.HexColor('#cbd5e1')),('VALIGN',(0,0),(-1,-1),'MIDDLE'),('ALIGN',(0,0),(1,-1),'CENTER'),('ALIGN',(4,0),(4,-1),'CENTER'),('ROWBACKGROUNDS',(0,1),(-1,-1),[colors.white,colors.HexColor('#f8fafc')]),('TOPPADDING',(0,0),(-1,-1),4),('BOTTOMPADDING',(0,0),(-1,-1),4)]));story.append(tt)
- def footer(canvas,doc):canvas.saveState();canvas.setFont('Helvetica',8);canvas.setFillColor(colors.HexColor('#64748b'));canvas.drawString(16*mm,8*mm,'Erstellt mit PartyQueue V5.1.1-dev.1');canvas.drawRightString(A4[0]-16*mm,8*mm,f'Seite {doc.page}');canvas.restoreState()
+ def footer(canvas,doc):canvas.saveState();canvas.setFont('Helvetica',8);canvas.setFillColor(colors.HexColor('#64748b'));canvas.drawString(16*mm,8*mm,'Erstellt mit PartyQueue V5.1.1-dev.2');canvas.drawRightString(A4[0]-16*mm,8*mm,f'Seite {doc.page}');canvas.restoreState()
  doc.build(story,onFirstPage=footer,onLaterPages=footer);out.seek(0);return out
 
 @app.get('/api/party/{pid}/export/{fmt}')

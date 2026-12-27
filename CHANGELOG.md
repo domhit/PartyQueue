@@ -1,3 +1,9 @@
+### 5.1.1-dev.2 (2026-12-27)
+- Persistenter Shuffle-Bag: erst erfolgreiche Wiedergabe zählt, auch Gastwünsche aus der Grundplaylist.
+- Gäste-Wünsche vor vorbereiteten Grundplaylist-Fallbacks schützen und Auswahl protokollieren.
+- Vorbereitete Grundplaylist-Einträge in Gastwünsche umwandeln.
+- Wunschhistorie nach Party filtern und gesammelt in Playlists übernehmen.
+
 ## 5.1.1-dev.1 (2026-12-26)
 
 - Private Icon-Slots für Teilnehmen, Läuft gerade und Song suchen ergänzt.
