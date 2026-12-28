@@ -1,3 +1,8 @@
+### 5.1.1-dev.3 (2026-12-28)
+- Next shuffle cycle prefetch before last track finishes.
+- Cross-cycle repeat protection with least-recent fallback for short playlists.
+- Request archive: persistent handled markers, clear view without deleting recaps, server-side pagination (50/page).
+
 ### 5.1.1-dev.2 (2026-12-27)
 - Persistenter Shuffle-Bag: erst erfolgreiche Wiedergabe zählt, auch Gastwünsche aus der Grundplaylist.
 - Gäste-Wünsche vor vorbereiteten Grundplaylist-Fallbacks schützen und Auswahl protokollieren.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube -> PartyQueue
 // @namespace    partyqueue
-// @version      5.1.1-dev.2
+// @version      5.1.1-dev.3
 // @description  Fügt YouTube-Videos und Suchergebnisse zur PartyQueue hinzu
 // @match        https://www.youtube.com/*
 // @match        https://youtube.com/*

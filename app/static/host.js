@@ -206,28 +206,44 @@ setTimeout(()=>loadCookieStatus(true),2000);
  }catch(e){console.warn('Version konnte nicht geladen werden')}
 })();
 
-// Archived guest requests are separate from the mixed base-playlist recap.
-let requestHistoryRows=[];
+// Request archive is paginated server-side; clearing marks items handled, never deletes recaps.
+let requestHistoryRows=[],requestHistoryPage=1,requestHistoryPages=1,requestHistoryTotal=0;
 async function loadRequestHistory(){
  try{
   const parties=await api('/api/admin/parties'),select=$('#requestHistoryParty'),previous=select.value;
   select.innerHTML='<option value="">Alle Partys</option>'+parties.map(p=>`<option value="${p.id}">${esc(p.name)} (${localDate(p.started_at)})</option>`).join('');
   select.value=previous;
-  requestHistoryRows=await api('/api/admin/request-history'+(select.value?'?party_id='+encodeURIComponent(select.value):''));
+  const args=new URLSearchParams({page:String(requestHistoryPage),include_handled:String($('#requestHistoryShowHandled').checked),q:$('#requestHistoryFilter').value.trim()});
+  if(select.value)args.set('party_id',select.value);
+  const result=await api('/api/admin/request-history?'+args.toString());
+  requestHistoryRows=result.items;requestHistoryPage=result.page;requestHistoryPages=result.pages;requestHistoryTotal=result.total;
   renderRequestHistory();
  }catch(e){toast(e.message)}
 }
 function renderRequestHistory(){
- const term=$('#requestHistoryFilter').value.toLowerCase().trim();
- const rows=requestHistoryRows.filter(r=>!term||[r.title,r.channel,r.requested_by,r.party_name].join(' ').toLowerCase().includes(term));
- $('#requestHistorySummary').textContent=`${rows.length} Wünsche · Ziel: ${st?.playlists.find(p=>p.id==editorId)?.name||'keine Playlist'}`;
- $('#requestHistoryRows').innerHTML=rows.length?rows.map(r=>`<div class="queue-item"><input type="checkbox" data-request-history="${r.id}" aria-label="${esc(r.title)} auswählen"><img src="${esc(r.thumbnail)}" alt=""><div><b>${esc(window.PQDisplayText(r.title,true))}</b><div class="muted">${esc(r.requested_by)} · ${esc(r.party_name)} · ${localDate(r.created_at)}</div><a href="https://www.youtube.com/watch?v=${encodeURIComponent(r.video_id)}" target="_blank" rel="noopener">YouTube</a></div></div>`).join(''):'Keine passenden Wünsche';
+ $('#requestHistorySummary').textContent=`${requestHistoryTotal} Wünsche · Ziel: ${st?.playlists.find(p=>p.id==editorId)?.name||'keine Playlist'}`;
+ $('#requestHistoryPage').textContent=`Seite ${requestHistoryPage} von ${requestHistoryPages}`;
+ $('#requestHistoryPrev').disabled=requestHistoryPage<=1;
+ $('#requestHistoryNext').disabled=requestHistoryPage>=requestHistoryPages;
+ $('#requestHistoryRows').innerHTML=requestHistoryRows.length?requestHistoryRows.map(r=>`<div class="queue-item"><input type="checkbox" data-request-history="${r.id}" aria-label="${esc(r.title)} auswählen"><img src="${esc(r.thumbnail)}" alt=""><div><b>${esc(window.PQDisplayText(r.title,true))}</b><div class="muted">${esc(r.requested_by)} · ${esc(r.party_name)} · ${localDate(r.created_at)} ${r.handled_at?'· Bearbeitet':''}</div><a href="https://www.youtube.com/watch?v=${encodeURIComponent(r.video_id)}" target="_blank" rel="noopener">YouTube</a></div></div>`).join(''):'Keine passenden Wünsche';
 }
-$('#requestHistoryParty').onchange=loadRequestHistory;
-$('#requestHistoryFilter').oninput=renderRequestHistory;
+const selectedArchiveIds=()=>[...document.querySelectorAll('[data-request-history]:checked')].map(x=>+x.dataset.requestHistory);
+$('#requestHistoryParty').onchange=()=>{requestHistoryPage=1;loadRequestHistory()};
+let requestHistoryTimer;
+$('#requestHistoryFilter').oninput=()=>{clearTimeout(requestHistoryTimer);requestHistoryTimer=setTimeout(()=>{requestHistoryPage=1;loadRequestHistory()},250)};
+$('#requestHistoryShowHandled').onchange=()=>{requestHistoryPage=1;loadRequestHistory()};
 $('#requestHistoryLoad').onclick=loadRequestHistory;
+$('#requestHistoryPrev').onclick=()=>{if(requestHistoryPage>1){requestHistoryPage--;loadRequestHistory()}};
+$('#requestHistoryNext').onclick=()=>{if(requestHistoryPage<requestHistoryPages){requestHistoryPage++;loadRequestHistory()}};
+$('#requestHistoryMark').onclick=async()=>{
+ const ids=selectedArchiveIds();if(!ids.length)return toast('Bitte Wünsche auswählen');
+ try{await api('/api/admin/request-history/mark-handled',{method:'POST',body:J({queue_ids:ids})});requestHistoryPage=1;await loadRequestHistory()}catch(e){toast(e.message)}
+};
+$('#requestHistoryClear').onclick=async()=>{
+ if(!confirm($('#requestHistoryParty').value?'Alle Wünsche dieser Party ausblenden? Recaps bleiben erhalten.':'Alle Wünsche aus ALLEN Partys ausblenden? Recaps bleiben erhalten.'))return;
+ try{await api('/api/admin/request-history/mark-handled',{method:'POST',body:J({all_visible:true,party_id:$('#requestHistoryParty').value?+$('#requestHistoryParty').value:null})});requestHistoryPage=1;await loadRequestHistory()}catch(e){toast(e.message)}
+};
 $('#requestHistoryImport').onclick=async()=>{
- const ids=[...document.querySelectorAll('[data-request-history]:checked')].map(x=>+x.dataset.requestHistory);
- if(!ids.length||!editorId)return toast('Wünsche und Zielplaylist auswählen');
- try{const r=await api('/api/admin/request-history/import',{method:'POST',body:J({playlist_id:+editorId,queue_ids:ids})});toast(`${r.added} übernommen, ${r.duplicates} bereits vorhanden`,true);await loadEditor();await loadRequestHistory()}catch(e){toast(e.message)}
+ const ids=selectedArchiveIds();if(!ids.length||!editorId)return toast('Wünsche und Zielplaylist auswählen');
+ try{const r=await api('/api/admin/request-history/import',{method:'POST',body:J({playlist_id:+editorId,queue_ids:ids})});toast(`${r.added} übernommen, ${r.duplicates} bereits vorhanden`,true);await loadEditor();requestHistoryPage=1;await loadRequestHistory()}catch(e){toast(e.message)}
 };
